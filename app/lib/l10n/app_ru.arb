@@ -84,5 +84,21 @@
   },
   "eventBump": "Стена.",
   "eventDescend": "Ты спускаешься…",
-  "toastNotOnStairs": "Здесь нет лестницы"
+  "toastNotOnStairs": "Здесь нет лестницы",
+  "hudDepth": "Глубина {n}",
+  "@hudDepth": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "hudKills": "Убито {n}",
+  "@hudKills": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

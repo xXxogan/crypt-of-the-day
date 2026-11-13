@@ -16,5 +16,7 @@
   "eventPlayerDied": "{m} kills you",
   "eventBump": "A wall.",
   "eventDescend": "You descend…",
-  "toastNotOnStairs": "There are no stairs here"
+  "toastNotOnStairs": "There are no stairs here",
+  "hudDepth": "Depth {n}",
+  "hudKills": "Kills {n}"
 }

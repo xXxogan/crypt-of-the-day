@@ -17,6 +17,18 @@ abstract final class AppTheme {
           surface: AppColors.background,
           onSurface: AppColors.text,
         );
-    return ThemeData(colorScheme: scheme, scaffoldBackgroundColor: AppColors.background, fontFamily: fontFamily);
+    return ThemeData(
+      colorScheme: scheme,
+      scaffoldBackgroundColor: AppColors.background,
+      fontFamily: fontFamily,
+      // Стандартная светлая плашка Material выбивается из терминального вида.
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: AppColors.background,
+        contentTextStyle: TextStyle(fontFamily: fontFamily, color: AppColors.accent, fontSize: 14),
+        behavior: .floating,
+        elevation: 0,
+        shape: RoundedRectangleBorder(side: BorderSide(color: AppColors.accent)),
+      ),
+    );
   }
 }

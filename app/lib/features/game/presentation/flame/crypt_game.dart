@@ -20,8 +20,24 @@ class CryptGame extends FlameGame with KeyboardEvents {
   GameState? _state;
   int _revision = -1;
   bool _dirty = false;
-  double fontSize = 16;
-  double devicePixelRatio = 1;
+  double _fontSize = 16;
+
+  double get fontSize => _fontSize;
+
+  /// Новый размер шрифта перестраивает растр поля на следующем update.
+  set fontSize(double value) {
+    if (value == _fontSize) return;
+    _fontSize = value;
+    _dirty = true;
+  }
+
+  double _devicePixelRatio = 1;
+
+  set devicePixelRatio(double value) {
+    if (value == _devicePixelRatio) return;
+    _devicePixelRatio = value;
+    _dirty = true;
+  }
 
   @override
   Color backgroundColor() => AppColors.background;
@@ -38,7 +54,7 @@ class CryptGame extends FlameGame with KeyboardEvents {
     super.update(dt);
     final state = _state;
     if (_dirty && state != null) {
-      _renderer.update(ScreenBuilder.build(state), fontSize, devicePixelRatio);
+      _renderer.update(ScreenBuilder.build(state), _fontSize, _devicePixelRatio);
       _dirty = false;
     }
   }

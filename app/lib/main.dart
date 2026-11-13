@@ -5,9 +5,11 @@ import 'package:talker_flutter/talker_flutter.dart';
 
 import 'app/crypt_of_the_day_app.dart';
 import 'app/di/injection.dart';
+import 'app/theme/app_fonts.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppFonts.ensureLoaded();
   configureDependencies();
   final talker = getIt<Talker>();
   Bloc.observer = TalkerBlocObserver(talker: talker);

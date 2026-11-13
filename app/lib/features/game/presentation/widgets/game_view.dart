@@ -6,8 +6,7 @@ import '../cubit/game_cubit.dart';
 import '../cubit/game_state.dart';
 import '../flame/crypt_game.dart';
 import '../../../../l10n/l10n.dart';
-import 'game_hud.dart';
-import 'game_log.dart';
+import 'game_layout.dart';
 
 class GameView extends StatefulWidget {
   const GameView({super.key});
@@ -43,13 +42,11 @@ class _GameViewState extends State<GameView> {
         ),
       ],
       child: SafeArea(
-        child: Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            const GameHud(),
-            Expanded(child: GameWidget(game: _game)),
-            const GameLog(lines: 3),
-          ],
+        child: GameLayout(
+          field: (fontSize) {
+            _game.fontSize = fontSize;
+            return GameWidget(game: _game);
+          },
         ),
       ),
     );
