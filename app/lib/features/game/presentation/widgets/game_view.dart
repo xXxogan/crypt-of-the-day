@@ -1,3 +1,4 @@
+import 'package:crypt_engine/crypt_engine.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../cubit/game_cubit.dart';
 import '../cubit/game_state.dart';
 import '../flame/crypt_game.dart';
+import '../input/swipe_interpreter.dart';
 import '../../../../l10n/l10n.dart';
 import 'game_layout.dart';
 
@@ -16,6 +18,8 @@ class GameView extends StatefulWidget {
 }
 
 class _GameViewState extends State<GameView> {
+  Offset _swipe = Offset.zero;
+
   late final CryptGame _game = CryptGame(onAction: context.read<GameCubit>().act);
 
   @override
@@ -45,7 +49,17 @@ class _GameViewState extends State<GameView> {
         child: GameLayout(
           field: (fontSize) {
             _game.fontSize = fontSize;
-            return GameWidget(game: _game);
+            // Направление — по сумме смещений за весь жест и один раз, при отпускании.
+            return GestureDetector(
+              behavior: .opaque,
+              onPanStart: (_) => _swipe = Offset.zero,
+              onPanUpdate: (details) => _swipe += details.delta,
+              onPanEnd: (_) {
+                final direction = SwipeInterpreter.directionOf(_swipe);
+                if (direction != null) context.read<GameCubit>().act(Move(direction));
+              },
+              child: GameWidget(game: _game),
+            );
           },
         ),
       ),

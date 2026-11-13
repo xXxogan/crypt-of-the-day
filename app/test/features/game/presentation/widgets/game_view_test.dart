@@ -1,14 +1,17 @@
+import 'package:crypt_of_the_day/features/game/presentation/cubit/game_state.dart';
 import 'package:crypt_of_the_day/app/theme/app_theme.dart';
 import 'package:crypt_of_the_day/features/game/presentation/cubit/game_cubit.dart';
+import 'package:crypt_of_the_day/features/game/presentation/flame/crypt_game.dart';
 import 'package:crypt_of_the_day/features/game/presentation/flame/field_metrics.dart';
 import 'package:crypt_of_the_day/features/game/presentation/widgets/game_log.dart';
 import 'package:crypt_of_the_day/features/game/presentation/widgets/game_view.dart';
 import 'package:crypt_of_the_day/l10n/l10n.dart';
+import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> _pump(WidgetTester tester, Size size) async {
+Future<GameCubit> _pump(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -26,6 +29,7 @@ Future<void> _pump(WidgetTester tester, Size size) async {
     ),
   );
   await tester.pump();
+  return cubit;
 }
 
 GameLog _log(WidgetTester tester) => tester.widget<GameLog>(find.byType(GameLog));
@@ -47,5 +51,23 @@ void main() {
     for (final line in ['HP 20/20', 'Глубина 1', 'Убито 0', 'Ход 0']) {
       expect(find.text(line), findsOneWidget, reason: line);
     }
+  });
+
+  group('swipes', () {
+    int turn(GameCubit cubit) => (cubit.state as GamePlaying).game.turn;
+
+    testWidgets('long horizontal drag makes exactly one step', (tester) async {
+      final cubit = await _pump(tester, const Size(375, 800));
+      await tester.drag(find.byType(GameWidget<CryptGame>), const Offset(100, 0));
+      await tester.pump();
+      expect(turn(cubit), 1);
+    });
+
+    testWidgets('short drag does nothing', (tester) async {
+      final cubit = await _pump(tester, const Size(375, 800));
+      await tester.drag(find.byType(GameWidget<CryptGame>), const Offset(10, 0));
+      await tester.pump();
+      expect(turn(cubit), 0);
+    });
   });
 }
