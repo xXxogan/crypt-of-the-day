@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../core/fnv1a32.dart';
 import '../core/seeds.dart';
 import '../core/xorshift32.dart';
 import '../entities/monster.dart';
@@ -18,6 +19,7 @@ import 'game_state.dart';
 import 'monster_ai.dart';
 import 'monster_spawner.dart';
 import 'run_status.dart';
+import 'state_codec.dart';
 import 'scoring.dart';
 
 final class GameSession {
@@ -46,6 +48,78 @@ final class GameSession {
   GameState get state => _state;
 
   List<GameAction> get log => List.unmodifiable(_log);
+
+  Uint8List serialize() => StateCodec.encode(
+    SessionSnapshot(
+      daySeed: _state.daySeed,
+      floorNumber: _state.floorNumber,
+      turn: _state.turn,
+      status: _state.status,
+      causeOfDeath: _state.deathCause,
+      playerPos: _state.player.pos,
+      playerHp: _state.player.hp,
+      floorsCompleted: _state.floorsCompleted,
+      rngMonstersState: _state.rngMonsters.state,
+      rngCombatState: _state.rngCombat.state,
+      killed: _state.killedKinds,
+      monsters: _state.monsterList,
+      tiles: _state.map.tiles,
+      explored: _state.explored,
+    ),
+  );
+
+  int stateHash() => Fnv1a32.ofBytes(serialize());
+
+  /// Каждое действие должно быть принято, иначе запись испорчена: `FormatException` с номером шага.
+  static GameSession replay(int daySeed, List<GameAction> actions) {
+    final session = GameSession.start(daySeed);
+    for (var i = 0; i < actions.length; i++) {
+      final result = session.apply(actions[i]);
+      if (result is Rejected) {
+        throw FormatException('Action $i (${actions[i]}) rejected: ${result.reason.name}', actions, i);
+      }
+    }
+    return session;
+  }
+
+  /// Карту не читаем из байтов, а перегенерируем по seed и сверяем побайтно: так подмена тайлов не пройдёт.
+  /// У восстановленной сессии [log] пуст: журнал действий в формат не входит.
+  static GameSession deserialize(Uint8List bytes) {
+    final snap = StateCodec.decode(bytes);
+    if (snap.floorNumber != 1) throw FormatException('Unsupported floor number', snap.floorNumber);
+    if (snap.rngMonstersState == 0 || snap.rngCombatState == 0) {
+      throw const FormatException('Zero rng state');
+    }
+    final generated = FloorGenerator.generate(Seeds.floor(snap.daySeed, snap.floorNumber));
+    for (var i = 0; i < generated.tiles.length; i++) {
+      if (generated.tiles[i] != snap.tiles[i]) throw FormatException('Tiles do not match the seed', i);
+    }
+    final map = generated;
+    if (!map.inBounds(snap.playerPos)) throw FormatException('Player is out of bounds', snap.playerPos);
+    for (final m in snap.monsters) {
+      if (!map.inBounds(m.pos)) throw FormatException('Monster is out of bounds', m.pos);
+    }
+    for (final e in snap.explored) {
+      if (e > 1) throw FormatException('Explored flag must be 0 or 1', e);
+    }
+    final player = Player(snap.playerPos)..hp = snap.playerHp;
+    final state =
+        _SessionState(
+            daySeed: snap.daySeed,
+            map: map,
+            player: player,
+            monsterList: snap.monsters,
+            rngMonsters: Xorshift32(snap.rngMonstersState),
+            rngCombat: Xorshift32(snap.rngCombatState),
+            explored: snap.explored,
+          )
+          ..turn = snap.turn
+          ..status = snap.status
+          ..floorsCompleted = snap.floorsCompleted
+          ..deathCause = snap.causeOfDeath
+          ..killedKinds.addAll(snap.killed);
+    return GameSession._(state);
+  }
 
   ActionResult apply(GameAction action) {
     if (_state.status != RunStatus.playing) return const Rejected(RejectReason.runOver);
@@ -131,8 +205,9 @@ final class _SessionState implements GameState {
     required this.monsterList,
     required this.rngMonsters,
     required this.rngCombat,
+    Uint8List? explored,
   }) : visible = Uint8List(FloorMap.width * FloorMap.height),
-       explored = Uint8List(FloorMap.width * FloorMap.height) {
+       explored = explored ?? Uint8List(FloorMap.width * FloorMap.height) {
     updateVision();
   }
 
@@ -162,6 +237,7 @@ final class _SessionState implements GameState {
 
   void updateVision() {
     Fov.compute(map, player.pos, visible);
+    // Для восстановленной сессии explored уже содержит visible, поэтому OR ничего не меняет.
     for (var i = 0; i < visible.length; i++) {
       explored[i] |= visible[i];
     }

@@ -17,5 +17,6 @@ export 'src/rules/game_action.dart';
 export 'src/rules/game_event.dart';
 export 'src/rules/game_session.dart';
 export 'src/rules/game_state.dart';
+export 'src/rules/run_record.dart';
 export 'src/rules/run_status.dart';
 export 'src/rules/scoring.dart';
