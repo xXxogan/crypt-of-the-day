@@ -1,4 +1,5 @@
 import 'package:crypt_engine/crypt_engine.dart';
+import 'package:crypt_engine/src/rules/monster_ai.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -103,5 +104,182 @@ void main() {
       }
     }
     fail('no seed produced a visible monster within reach');
+  });
+
+  group('combat', () {
+    const w = FloorMap.width;
+
+    /// Идёт к первому монстру, пока он не станет соседним; null, если забег закончился раньше.
+    GameSession? approach(int seed) {
+      final s = GameSession.start(seed);
+      final id = s.state.monsters.first.id;
+      final path = Bfs.distances(s.state.map, s.state.monsters.first.pos);
+      for (var t = 0; t < 300; t++) {
+        final st = s.state;
+        if (st.status != RunStatus.playing) return null;
+        final m = st.monsters.where((x) => x.id == id).firstOrNull;
+        if (m == null) return null;
+        if (m.pos.chebyshev(st.playerPos) == 1) return s;
+        final here = path[st.playerPos.y * w + st.playerPos.x];
+        final step = Direction.values.firstWhere((d) {
+          final n = st.playerPos + d;
+          return st.map.isWalkable(n) && path[n.y * w + n.x] == here - 1;
+        });
+        s.apply(Move(step));
+      }
+      return null;
+    }
+
+    Direction toward(GameState st, Monster m) => Direction.values.firstWhere((d) => st.playerPos + d == m.pos);
+
+    test('moving into a monster attacks it: no movement, damage matches hp loss', () {
+      for (var seed = 0; seed < 50; seed++) {
+        final s = approach(seed);
+        if (s == null) continue;
+        final m = s.state.monsters.first;
+        final pos = s.state.playerPos;
+        final hp = m.hp;
+        final events = (s.apply(Move(toward(s.state, m))) as Accepted).events;
+        final attack = events.first as PlayerAttacked;
+        expect(attack.target, m.kind);
+        expect(s.state.playerPos, pos);
+        if (attack.hit) {
+          expect(attack.damage, inInclusiveRange(Player.damageMin, Player.damageMax));
+          expect(m.hp, hp - attack.damage);
+        } else {
+          expect(attack.damage, 0);
+          expect(m.hp, hp);
+        }
+        return;
+      }
+      fail('no seed reached a monster');
+    });
+
+    test('player attack rolls are deterministic for a seed', () {
+      for (var seed = 0; seed < 50; seed++) {
+        final s = approach(seed);
+        if (s == null) continue;
+        final m = s.state.monsters.first;
+        // Монстры в approach уже могли бить, поэтому сверяем только бросок относительно двойника сессии.
+        final twin = approach(seed)!;
+        final a = (s.apply(Move(toward(s.state, m))) as Accepted).events.first;
+        final b = (twin.apply(Move(toward(twin.state, twin.state.monsters.first))) as Accepted).events.first;
+        expect((a as PlayerAttacked).hit, (b as PlayerAttacked).hit);
+        expect(a.damage, b.damage);
+        return;
+      }
+      fail('no seed reached a monster');
+    });
+
+    test('hp <= 0 removes the monster, emits MonsterKilled and grows killed', () {
+      for (var seed = 0; seed < 50; seed++) {
+        final s = approach(seed);
+        if (s == null) continue;
+        final m = s.state.monsters.first;
+        for (var t = 0; t < 50 && s.state.status == RunStatus.playing; t++) {
+          final events = (s.apply(Move(toward(s.state, m))) as Accepted).events;
+          if (events.any((e) => e is MonsterKilled)) {
+            expect(events.whereType<MonsterKilled>().single.kind, m.kind);
+            expect(s.state.killed, [m.kind]);
+            expect(s.state.monsters.any((x) => x.id == m.id), isFalse);
+            expect(s.state.score, m.kind.points);
+            return;
+          }
+        }
+      }
+      fail('no monster was killed');
+    });
+
+    test('waiting next to a monster until hp runs out: PlayerDied, dead, cause set, nobody acts after', () {
+      for (var seed = 0; seed < 50; seed++) {
+        final s = approach(seed);
+        if (s == null) continue;
+        for (var t = 0; t < 500 && s.state.status == RunStatus.playing; t++) {
+          final hp = s.state.playerHp;
+          final events = (s.apply(const Wait()) as Accepted).events;
+          final attacks = events.whereType<MonsterAttacked>().where((e) => e.hit);
+          expect(s.state.playerHp, hp - attacks.fold(0, (a, e) => a + e.damage));
+        }
+        expect(s.state.status, RunStatus.dead);
+        expect(s.state.playerHp, lessThanOrEqualTo(0));
+        expect(s.state.causeOfDeath, isNotNull);
+        final last = s.log.length;
+        final result = s.apply(const Wait());
+        expect(result, isA<Rejected>().having((r) => r.reason, 'reason', RejectReason.runOver));
+        expect(s.log.length, last);
+        return;
+      }
+      fail('no seed reached a monster');
+    });
+
+    test('the killer is the last attacker and the death turn ends with PlayerDied', () {
+      final s = approach(1) ?? approach(2) ?? approach(3)!;
+      List<GameEvent> events = const [];
+      while (s.state.status == RunStatus.playing) {
+        events = (s.apply(const Wait()) as Accepted).events;
+      }
+      final died = events.last as PlayerDied;
+      expect(s.state.causeOfDeath, died.killer);
+      expect(events.whereType<PlayerDied>().length, 1);
+      expect((events[events.length - 2] as MonsterAttacked).attacker, died.killer);
+    });
+
+    test('on the death turn monsters after the killer do not act', () {
+      // Нужен ход смерти, в котором монстр с id больше убийцы иначе шагнул бы (ИИ вернул бы шаг).
+      for (var seed = 0; seed < 300; seed++) {
+        final s = approach(seed);
+        if (s == null) continue;
+        while (s.state.status == RunStatus.playing) {
+          final st = s.state;
+          final before = {for (final m in st.monsters) m.id: m.pos};
+          final wouldStep = {
+            for (final m in st.monsters)
+              if (MonsterAi.decide(m, map: st.map, player: st.playerPos, visible: st.visible, monsters: st.monsters)
+                  is MonsterSteps)
+                m.id,
+          };
+          final events = (s.apply(const Wait()) as Accepted).events;
+          if (s.state.status != RunStatus.dead) continue;
+          final killerId = st.monsters
+              .where((m) => m.pos.chebyshev(st.playerPos) == 1)
+              .lastWhere((m) => m.kind == events.whereType<MonsterAttacked>().last.attacker)
+              .id;
+          final followers = [
+            for (final id in wouldStep)
+              if (id > killerId) id,
+          ];
+          if (followers.isEmpty) break;
+          for (final id in followers) {
+            final now = s.state.monsters.firstWhere((m) => m.id == id).pos;
+            expect(now, before[id], reason: 'seed $seed monster $id moved after the player died');
+          }
+          return;
+        }
+      }
+      fail('no seed with a follower that would step on the death turn');
+    });
+
+    test('any action after descending is rejected with runOver', () {
+      final s = GameSession.start(1);
+      final path = Bfs.distances(s.state.map, s.state.map.stairs);
+      while (s.state.playerPos != s.state.map.stairs && s.state.status == RunStatus.playing) {
+        final here = path[s.state.playerPos.y * w + s.state.playerPos.x];
+        s.apply(
+          Move(
+            Direction.values.firstWhere((d) {
+              final n = s.state.playerPos + d;
+              return s.state.map.isWalkable(n) && path[n.y * w + n.x] == here - 1;
+            }),
+          ),
+        );
+      }
+      expect(s.state.status, RunStatus.playing, reason: "died on the way to the stairs");
+      s.apply(const Descend());
+      expect(s.state.status, RunStatus.escaped);
+      expect(s.state.score, 100 + s.state.killed.fold(0, (a, k) => a + k.points));
+      for (final a in const [Wait(), Move(Direction.e), Descend()]) {
+        expect(s.apply(a), isA<Rejected>().having((r) => r.reason, 'reason', RejectReason.runOver));
+      }
+    });
   });
 }

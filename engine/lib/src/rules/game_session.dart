@@ -11,12 +11,14 @@ import '../map/floor_generator.dart';
 import '../map/floor_map.dart';
 import '../map/tile.dart';
 import 'action_result.dart';
+import 'combat.dart';
 import 'game_action.dart';
 import 'game_event.dart';
 import 'game_state.dart';
 import 'monster_ai.dart';
 import 'monster_spawner.dart';
 import 'run_status.dart';
+import 'scoring.dart';
 
 final class GameSession {
   GameSession._(this._state);
@@ -33,6 +35,7 @@ final class GameSession {
         player: Player(map.entrance),
         monsterList: monsters,
         rngMonsters: rngMonsters,
+        rngCombat: Xorshift32(Seeds.stream(floorSeed, RngStream.combat)),
       ),
     );
   }
@@ -50,8 +53,10 @@ final class GameSession {
     switch (action) {
       case Move(:final direction):
         final target = _state.player.pos + direction;
-        // Атака шагом в монстра — T-05; до неё монстр для игрока как стена.
-        if (_state.map.isWalkable(target) && !_state.monsterList.any((m) => m.pos == target)) {
+        final victim = _state.monsterList.where((m) => m.pos == target).firstOrNull;
+        if (victim != null) {
+          events = _playerAttacks(victim);
+        } else if (_state.map.isWalkable(target)) {
           _state.player.pos = target;
           events = [PlayerMoved(target)];
         } else {
@@ -68,13 +73,26 @@ final class GameSession {
         events = const [PlayerDescended()];
     }
     _state.updateVision();
-    if (_state.status == RunStatus.playing) _monstersAct();
+    final all = [...events, if (_state.status == RunStatus.playing) ..._monstersAct()];
     _state.turn += 1;
     _log.add(action);
-    return Accepted(events);
+    return Accepted(all);
   }
 
-  void _monstersAct() {
+  List<GameEvent> _playerAttacks(Monster victim) {
+    final roll = Combat.playerAttack(_state.rngCombat);
+    victim.hp -= roll.damage;
+    final events = <GameEvent>[PlayerAttacked(target: victim.kind, hit: roll.hit, damage: roll.damage)];
+    if (victim.hp <= 0) {
+      _state.monsterList.remove(victim);
+      _state.killedKinds.add(victim.kind);
+      events.add(MonsterKilled(victim.kind));
+    }
+    return events;
+  }
+
+  List<GameEvent> _monstersAct() {
+    final events = <GameEvent>[];
     final monsters = _state.monsterList;
     for (final m in monsters) {
       final move = MonsterAi.decide(
@@ -84,8 +102,24 @@ final class GameSession {
         visible: _state.visible,
         monsters: monsters,
       );
-      if (move is MonsterSteps) m.pos = move.to;
+      switch (move) {
+        case MonsterSteps(:final to):
+          m.pos = to;
+        case MonsterAttacks():
+          final roll = Combat.monsterAttack(_state.rngCombat, m.kind);
+          _state.player.hp -= roll.damage;
+          events.add(MonsterAttacked(attacker: m.kind, hit: roll.hit, damage: roll.damage));
+          if (_state.player.hp <= 0) {
+            _state.status = RunStatus.dead;
+            _state.deathCause = m.kind;
+            events.add(PlayerDied(m.kind));
+            return events;
+          }
+        case MonsterStays():
+          break;
+      }
     }
+    return events;
   }
 }
 
@@ -96,6 +130,7 @@ final class _SessionState implements GameState {
     required this.player,
     required this.monsterList,
     required this.rngMonsters,
+    required this.rngCombat,
   }) : visible = Uint8List(FloorMap.width * FloorMap.height),
        explored = Uint8List(FloorMap.width * FloorMap.height) {
     updateVision();
@@ -114,7 +149,9 @@ final class _SessionState implements GameState {
   /// Всегда по возрастанию id: в этом порядке монстры ходят.
   final List<Monster> monsterList;
   final Xorshift32 rngMonsters;
-  final List<MonsterKind> _killed = [];
+  final Xorshift32 rngCombat;
+  final List<MonsterKind> killedKinds = [];
+  MonsterKind? deathCause;
 
   @override
   int turn = 0;
@@ -133,7 +170,7 @@ final class _SessionState implements GameState {
   @override
   int get floorNumber => 1;
   @override
-  MonsterKind? get causeOfDeath => null;
+  MonsterKind? get causeOfDeath => deathCause;
   @override
   Pos get playerPos => player.pos;
   @override
@@ -141,7 +178,7 @@ final class _SessionState implements GameState {
   @override
   List<Monster> get monsters => List.unmodifiable(monsterList);
   @override
-  List<MonsterKind> get killed => List.unmodifiable(_killed);
+  List<MonsterKind> get killed => List.unmodifiable(killedKinds);
   @override
-  int get score => 100 * floorsCompleted;
+  int get score => Scoring.score(this);
 }
