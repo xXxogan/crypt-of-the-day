@@ -24,5 +24,65 @@
         "type": "int"
       }
     }
-  }
+  },
+  "monsterRat": "крыса",
+  "monsterGoblin": "гоблин",
+  "monsterOrc": "орк",
+  "eventPlayerHit": "Ты бьёшь: {m}, {d, plural, one{{d} урон} other{{d} урона}}",
+  "@eventPlayerHit": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      },
+      "d": {
+        "type": "int"
+      }
+    }
+  },
+  "eventPlayerMiss": "Ты промахиваешься: {m}",
+  "@eventPlayerMiss": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "eventMonsterHit": "{m} бьёт тебя: {d, plural, one{{d} урон} other{{d} урона}}",
+  "@eventMonsterHit": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      },
+      "d": {
+        "type": "int"
+      }
+    }
+  },
+  "eventMonsterMiss": "{m} промахивается",
+  "@eventMonsterMiss": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "eventKilled": "{m} погибает",
+  "@eventKilled": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "eventPlayerDied": "{m} убивает тебя",
+  "@eventPlayerDied": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "eventBump": "Стена.",
+  "eventDescend": "Ты спускаешься…",
+  "toastNotOnStairs": "Здесь нет лестницы"
 }

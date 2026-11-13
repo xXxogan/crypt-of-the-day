@@ -4,5 +4,17 @@
   "menuFontCheck": "Font: Ж Я ─│┌┐└┘ ░▒▓ #.@gko>",
   "menuStart": "Start run",
   "hudHp": "HP {hp}/{max}",
-  "hudTurn": "Turn {n}"
+  "hudTurn": "Turn {n}",
+  "monsterRat": "rat",
+  "monsterGoblin": "goblin",
+  "monsterOrc": "orc",
+  "eventPlayerHit": "You hit the {m}: {d} damage",
+  "eventPlayerMiss": "You miss the {m}",
+  "eventMonsterHit": "{m} hits you: {d} damage",
+  "eventMonsterMiss": "{m} misses you",
+  "eventKilled": "{m} dies",
+  "eventPlayerDied": "{m} kills you",
+  "eventBump": "A wall.",
+  "eventDescend": "You descend…",
+  "toastNotOnStairs": "There are no stairs here"
 }

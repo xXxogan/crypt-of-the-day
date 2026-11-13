@@ -8,6 +8,13 @@ sealed class GameUiState with _$GameUiState {
   const factory GameUiState.idle() = GameIdle;
 
   /// [game] мутирует внутри сессии; новое [revision] — сигнал перерисовать.
-  const factory GameUiState.playing({required GameState game, required List<GameEvent> log, required int revision}) =
-      GamePlaying;
+  ///
+  /// [rejections] растёт на каждое отклонение действия (сигнал для тоста), [revision] при этом не меняется.
+  const factory GameUiState.playing({
+    required GameState game,
+    required List<GameEvent> log,
+    required int revision,
+    @Default(0) int rejections,
+    RejectReason? lastRejection,
+  }) = GamePlaying;
 }

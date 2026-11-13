@@ -25,8 +25,10 @@ class GameCubit extends Cubit<GameUiState> {
     final current = state;
     if (session == null || current is! GamePlaying) return;
     switch (session.apply(action)) {
-      case Rejected():
+      case Rejected(reason: RejectReason.runOver):
         return;
+      case Rejected(:final reason):
+        emit(current.copyWith(rejections: current.rejections + 1, lastRejection: reason));
       case Accepted(:final events):
         final log = [...current.log, ...events];
         emit(
