@@ -1,0 +1,28 @@
+{
+  "@@locale": "ru",
+  "appTitle": "Склеп дня",
+  "menuFontCheck": "Шрифт: Ж Я ─│┌┐└┘ ░▒▓ #.@gko>",
+  "@menuFontCheck": {
+    "description": "Временная строка фундамента: проверка кириллицы и псевдографики шрифтом JetBrains Mono"
+  },
+  "menuStart": "Начать забег",
+  "hudHp": "HP {hp}/{max}",
+  "@hudHp": {
+    "placeholders": {
+      "hp": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "hudTurn": "Ход {n}",
+  "@hudTurn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
+}

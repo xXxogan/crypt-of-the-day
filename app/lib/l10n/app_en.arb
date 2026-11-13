@@ -1,0 +1,8 @@
+{
+  "@@locale": "en",
+  "appTitle": "Crypt of the Day",
+  "menuFontCheck": "Font: Ж Я ─│┌┐└┘ ░▒▓ #.@gko>",
+  "menuStart": "Start run",
+  "hudHp": "HP {hp}/{max}",
+  "hudTurn": "Turn {n}"
+}
