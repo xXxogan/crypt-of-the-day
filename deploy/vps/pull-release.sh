@@ -14,7 +14,7 @@ exec 9>"$state/lock"
 flock -n 9 || exit 0
 
 main_sha() {
-  GIT_TERMINAL_PROMPT=0 timeout 20s git ls-remote --exit-code "https://github.com/$repo.git" refs/heads/main |
+  GIT_TERMINAL_PROMPT=0 timeout 20s git ls-remote "https://github.com/$repo.git" refs/heads/main |
     cut -f 1
 }
 
@@ -27,7 +27,8 @@ get_image() {
 }
 
 sha=$(main_sha) || exit 1
-[[ $sha =~ ^[0-9a-f]{40}$ ]]
+[[ -n $sha ]] || exit 0
+[[ $sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
 if [[ -f $state/rejected-sha ]] && [[ $(<"$state/rejected-sha") == "$sha" ]]; then
   exit 0
 fi

@@ -49,6 +49,7 @@ app.*.map.json
 
 # Local tooling
 .claude/
+/.git-sha1-backup/
 
 # Local credentials and signing files
 .env
