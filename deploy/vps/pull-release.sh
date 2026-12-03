@@ -104,9 +104,11 @@ rollout() {
     kube rollout status "deployment/$deploy" --timeout=100s
 }
 public_health() {
-  curl -fsS --max-time 10 "$origin/" -o "$work/index.html" &&
+  # Ingress may still route to the previous endpoint when rollout status first succeeds.
+  local options=(-fsS --max-time 10 --retry 8 --retry-delay 2 --retry-max-time 30 --retry-connrefused)
+  curl "${options[@]}" "$origin/" -o "$work/index.html" &&
     grep -Fq 'flutter_bootstrap.js' "$work/index.html" &&
-    curl -fsS --max-time 10 "$origin/api/day" > "$work/day.json" &&
+    curl "${options[@]}" "$origin/api/day" -o "$work/day.json" &&
     python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["seed"], int)' < "$work/day.json"
 }
 
