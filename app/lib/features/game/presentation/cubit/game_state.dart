@@ -23,4 +23,6 @@ sealed class GameUiState with _$GameUiState {
   const factory GameUiState.finished(RunSummary summary) = GameFinished;
 
   const factory GameUiState.storageFailed() = GameStorageFailed;
+
+  const factory GameUiState.turnLimitReached() = GameTurnLimitReached;
 }

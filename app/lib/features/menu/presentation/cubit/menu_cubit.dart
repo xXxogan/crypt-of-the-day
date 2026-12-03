@@ -3,6 +3,7 @@ import 'package:crypt_engine/reference_runs.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
+import '../../data/models/day_seed.dart';
 import '../../data/repositories/day_error.dart';
 import '../../data/repositories/day_repository.dart';
 import 'menu_state.dart';
@@ -13,6 +14,12 @@ class MenuCubit extends Cubit<MenuState> {
 
   final DayRepository _repository;
   bool _loading = false;
+  Future<bool>? _refreshing;
+
+  DaySeed? get _currentDay => switch (state) {
+    MenuReady(:final day) || MenuReferenceChecked(:final day) || MenuReferenceFailed(:final day) => day,
+    _ => null,
+  };
 
   Future<void> load() async {
     if (_loading || isClosed) return;
@@ -30,11 +37,28 @@ class MenuCubit extends Cubit<MenuState> {
     if (!isClosed) emit(next);
   }
 
+  Future<bool> refreshDay() => _refreshing ??= _refreshDay().whenComplete(() {
+    _refreshing = null;
+  });
+
+  Future<bool> _refreshDay() async {
+    final previous = _currentDay;
+    if (_loading || previous == null || isClosed) return false;
+    final DaySeed current;
+    try {
+      current = await _repository.getToday();
+    } on DayError {
+      // Keep the last known day when a background refresh fails.
+      return false;
+    }
+    if (isClosed || !identical(_currentDay, previous)) return false;
+    if (current.date == previous.date && current.seed == previous.seed) return false;
+    emit(MenuState.ready(current));
+    return true;
+  }
+
   void checkReferenceRun({List<ReferenceRun> runs = const [twoFloorReference, ...referenceRuns]}) {
-    final day = switch (state) {
-      MenuReady(:final day) || MenuReferenceChecked(:final day) || MenuReferenceFailed(:final day) => day,
-      _ => null,
-    };
+    final day = _currentDay;
     if (isClosed || day == null) return;
 
     ({int expected, int actual})? result;

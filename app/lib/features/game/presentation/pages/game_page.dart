@@ -1,4 +1,5 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:crypt_engine/crypt_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -34,9 +35,15 @@ class GamePage extends StatelessWidget {
           return cubit;
         },
         child: BlocBuilder<GameCubit, GameUiState>(
-          buildWhen: (_, state) => state is GameStorageFailed,
+          buildWhen: (_, state) => state is GameStorageFailed || state is GameTurnLimitReached,
           builder: (context, state) {
-            if (state is! GameStorageFailed) {
+            final l10n = context.l10n;
+            final message = switch (state) {
+              GameStorageFailed() => l10n.attemptStorageError,
+              GameTurnLimitReached() => l10n.attemptTurnLimitReached(RunRecord.networkActionLimit),
+              _ => null,
+            };
+            if (message == null) {
               return GameView(attemptDate: attempt?.attempt.date, loadGraves: getIt.maybeGet<DailyApi>()?.graves);
             }
             return Center(
@@ -45,13 +52,10 @@ class GamePage extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(context.l10n.attemptStorageError, textAlign: TextAlign.center),
-                    ),
+                    Semantics(liveRegion: true, child: Text(message, textAlign: TextAlign.center)),
                     TextButton(
                       onPressed: () => context.router.replace(const MenuRoute()),
-                      child: Text(context.l10n.resultToMenu),
+                      child: Text(l10n.resultToMenu),
                     ),
                   ],
                 ),

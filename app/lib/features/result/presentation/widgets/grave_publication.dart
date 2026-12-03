@@ -8,6 +8,19 @@ import '../../../../l10n/l10n.dart';
 class GravePublication extends StatefulWidget {
   const GravePublication({super.key, required this.api, required this.date, required this.floor, required this.runId});
 
+  static Future<void> open(BuildContext context, DailyApi api, DateTime date, VerifiedRun run) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(context.l10n.graveOpen),
+      scrollable: true,
+      content: SizedBox(
+        width: 290,
+        child: GravePublication(api: api, date: date, floor: run.depth, runId: run.id),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.l10n.graveClose))],
+    ),
+  );
+
   final DailyApi api;
   final DateTime date;
   final int floor;

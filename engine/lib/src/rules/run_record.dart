@@ -4,6 +4,7 @@ final class RunRecord {
   const RunRecord(this.daySeed, this.actions);
 
   static const formatVersion = 3;
+  static const networkActionLimit = 10000;
   static const _prefix = '$formatVersion:';
 
   final int daySeed;

@@ -20,7 +20,7 @@ class GameLog extends StatelessWidget {
       builder: (context, state) {
         final texts = switch (state) {
           GamePlaying(:final log) => log.map((e) => EventText.of(l10n, e)).nonNulls,
-          GameIdle() || GameFinished() || GameStorageFailed() => const <String>[],
+          GameIdle() || GameFinished() || GameStorageFailed() || GameTurnLimitReached() => const <String>[],
         };
         final groups = <({String text, int count})>[];
         for (final text in texts) {

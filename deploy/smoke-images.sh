@@ -2,6 +2,7 @@
 set -euo pipefail
 
 tag=${1:?Usage: smoke-images.sh IMAGE_TAG}
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 temp_dir=$(mktemp -d)
 api_container=
 web_container=
@@ -37,6 +38,5 @@ if ! curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 \
 fi
 
 grep -Fq 'flutter_bootstrap.js' "$temp_dir/index.html"
-curl -fsS -H "Host: $host" "http://$api/api/day" | python3 -c \
-  'import json, sys; day = json.load(sys.stdin); assert isinstance(day["seed"], int) and day["rules"] > 0'
 test "$(curl -sS -o /dev/null -w '%{http_code}' "http://$web/assets/smoke-missing.js")" = 404
+dart "$script_dir/smoke-fixture.dart" | python3 "$script_dir/smoke-api.py" "$host" "$api" "$api_container"

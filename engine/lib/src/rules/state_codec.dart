@@ -114,8 +114,9 @@ abstract final class StateCodec {
     final rngMonsters = next();
     final rngCombat = next();
     final vialCode = next();
-    if (vialCode > cells || (floorNumber != 1 && vialCode != 0))
+    if (vialCode > cells || (floorNumber != 1 && vialCode != 0)) {
       throw FormatException('Invalid vial position', vialCode);
+    }
     final vialIndex = vialCode - 1;
     final vial = vialCode == 0 ? null : Pos(vialIndex % FloorMap.width, vialIndex ~/ FloorMap.width);
     // Длины проверяем до выделения списков, чтобы битое число не раздуло память.

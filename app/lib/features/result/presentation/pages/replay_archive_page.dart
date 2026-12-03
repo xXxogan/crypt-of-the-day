@@ -1,9 +1,11 @@
+import 'package:crypt_engine/crypt_engine.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/daily_api.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../menu/data/models/day_seed.dart';
 import '../widgets/daily_leaderboard.dart';
+import '../widgets/grave_publication.dart';
 import 'replay_page.dart';
 
 class ReplayArchivePage extends StatefulWidget {
@@ -72,6 +74,8 @@ class _ReplayArchivePageState extends State<ReplayArchivePage> {
                 children: [
                   OutlinedButton(onPressed: () => _chooseDate(date, latest), child: Text(l10n.replayChooseDate)),
                   const SizedBox(height: 20),
+                  if (widget.api.accountId case final account?)
+                    _ArchivedAttempt(key: ValueKey((date, account)), api: widget.api, date: date, account: account),
                   DailyLeaderboard(
                     key: ValueKey(date),
                     api: widget.api,
@@ -84,6 +88,70 @@ class _ReplayArchivePageState extends State<ReplayArchivePage> {
           );
         },
       ),
+    );
+  }
+}
+
+class _ArchivedAttempt extends StatefulWidget {
+  const _ArchivedAttempt({super.key, required this.api, required this.date, required this.account});
+
+  final DailyApi api;
+  final DateTime date;
+  final String account;
+
+  @override
+  State<_ArchivedAttempt> createState() => _ArchivedAttemptState();
+}
+
+class _ArchivedAttemptState extends State<_ArchivedAttempt> {
+  late Future<DailyAttempt?> _attempt = widget.api.findAttempt(widget.date);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FutureBuilder<DailyAttempt?>(
+      future: _attempt,
+      builder: (context, snapshot) {
+        if (widget.api.accountId != widget.account) return const SizedBox.shrink();
+        if (snapshot.connectionState != ConnectionState.done) return Text(l10n.menuLoading);
+        if (snapshot.hasError) {
+          return Column(
+            children: [
+              Text(l10n.authNetworkError, textAlign: TextAlign.center),
+              TextButton(
+                onPressed: () => setState(() => _attempt = widget.api.findAttempt(widget.date)),
+                child: Text(l10n.menuRetry),
+              ),
+            ],
+          );
+        }
+        final run = snapshot.data?.result;
+        if (run == null) return const SizedBox.shrink();
+        final date = MaterialLocalizations.of(context).formatCompactDate(widget.date);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Column(
+            children: [
+              Text(l10n.attemptPreviousScore(date, run.score), textAlign: TextAlign.center),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => ReplayPage.open(context, widget.api, widget.date, run.id),
+                    child: Text(l10n.replayOpen),
+                  ),
+                  if (run.status == RunStatus.dead)
+                    OutlinedButton(
+                      onPressed: () => GravePublication.open(context, widget.api, widget.date, run),
+                      child: Text(l10n.graveOpen),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

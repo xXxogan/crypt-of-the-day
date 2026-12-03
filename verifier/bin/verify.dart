@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:crypt_engine/crypt_engine.dart';
 
 const _maxInputBytes = 16384;
-const _maxActions = 10000;
 const _deathPositionFlag = '--death-position';
 
 Future<void> main(List<String> arguments) async {
@@ -54,7 +53,8 @@ Map<String, Object> _verify(
   }
 
   final record = RunRecord.decode(encoded);
-  if (record.daySeed != seed || record.actions.length > _maxActions) {
+  if (record.daySeed != seed ||
+      record.actions.length > RunRecord.networkActionLimit) {
     throw const FormatException(
       'Record does not match expected seed, rules or action limit',
     );

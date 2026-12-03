@@ -37,7 +37,9 @@ class GameCubit extends Cubit<GameUiState> {
     _session = restored.session;
     _dayDate = attempt.attempt.date;
     _revision = restored.session.state.turn;
-    if (restored.session.state.status == RunStatus.playing) {
+    if (_reachedTurnLimit(restored.session.state)) {
+      emit(const GameUiState.turnLimitReached());
+    } else if (restored.session.state.status == RunStatus.playing) {
       final display = GameSession.deserialize(restored.session.serialize());
       emit(GameUiState.playing(game: display.state, log: restored.events, revision: _revision));
     } else {
@@ -79,6 +81,10 @@ class GameCubit extends Cubit<GameUiState> {
   }
 
   void _publish(GameSession session, GamePlaying current, List<GameEvent> events) {
+    if (_reachedTurnLimit(session.state)) {
+      emit(const GameUiState.turnLimitReached());
+      return;
+    }
     if (session.state.status != RunStatus.playing) {
       _emitFinished(session);
       return;
@@ -93,6 +99,11 @@ class GameCubit extends Cubit<GameUiState> {
       ),
     );
   }
+
+  bool _reachedTurnLimit(GameState game) =>
+      _attempt != null &&
+      (game.turn > RunRecord.networkActionLimit ||
+          (game.turn == RunRecord.networkActionLimit && game.status == RunStatus.playing));
 
   void _emitFinished(GameSession session) {
     final game = session.state;

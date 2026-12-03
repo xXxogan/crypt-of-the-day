@@ -14,18 +14,26 @@ import '../../../result/presentation/widgets/grave_publication.dart';
 import '../../data/models/day_seed.dart';
 
 class DailyRunAccess extends StatefulWidget {
-  const DailyRunAccess({super.key, required this.api, required this.local, required this.day, required this.reloadDay});
+  const DailyRunAccess({
+    super.key,
+    required this.api,
+    required this.local,
+    required this.day,
+    required this.reloadDay,
+    required this.refreshDay,
+  });
 
   final DailyApi api;
   final LocalAttempts local;
   final DaySeed day;
   final Future<void> Function() reloadDay;
+  final Future<bool> Function() refreshDay;
 
   @override
   State<DailyRunAccess> createState() => _DailyRunAccessState();
 }
 
-class _DailyRunAccessState extends State<DailyRunAccess> {
+class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObserver {
   final _name = TextEditingController();
   final _password = TextEditingController();
   bool _busy = true;
@@ -36,10 +44,13 @@ class _DailyRunAccessState extends State<DailyRunAccess> {
   DailyAttempt? _attempt;
   List<DateTime> _previousDates = const [];
   final _previousResults = <DateTime, VerifiedRun>{};
+  Timer? _dayRefreshTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleDayRefresh();
     unawaited(_perform(_restore));
   }
 
@@ -49,14 +60,36 @@ class _DailyRunAccessState extends State<DailyRunAccess> {
     final isCurrent = ModalRoute.isCurrentOf(context);
     final returning = _wasCurrentRoute == false && isCurrent == true;
     _wasCurrentRoute = isCurrent;
-    if (!returning) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _wasCurrentRoute == true && !_busy) unawaited(_perform(_loadAttempt));
+    if (returning) WidgetsBinding.instance.addPostFrameCallback((_) => _refreshVisibleMenu());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshVisibleMenu();
+  }
+
+  void _refreshVisibleMenu() {
+    if (!mounted || _wasCurrentRoute != true || _busy) return;
+    unawaited(
+      _perform(() async {
+        if (!await widget.refreshDay() && mounted) await _loadAttempt();
+      }),
+    );
+  }
+
+  void _scheduleDayRefresh() {
+    final nextDay = widget.day.date.add(const Duration(days: 1));
+    final untilMidnight = nextDay.difference(DateTime.timestamp());
+    _dayRefreshTimer = Timer(untilMidnight > Duration.zero ? untilMidnight : const Duration(minutes: 1), () async {
+      if (_wasCurrentRoute == true && !_busy) await widget.refreshDay();
+      if (mounted) _scheduleDayRefresh();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _dayRefreshTimer?.cancel();
     _name.dispose();
     _password.dispose();
     super.dispose();
@@ -176,26 +209,10 @@ class _DailyRunAccessState extends State<DailyRunAccess> {
     _password.clear();
   });
 
-  Widget _graveButton(DateTime date, VerifiedRun run) {
-    final l10n = context.l10n;
-    return OutlinedButton(
-      onPressed: _busy
-          ? null
-          : () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: Text(l10n.graveOpen),
-                scrollable: true,
-                content: SizedBox(
-                  width: 290,
-                  child: GravePublication(api: widget.api, date: date, floor: run.depth, runId: run.id),
-                ),
-                actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.graveClose))],
-              ),
-            ),
-      child: Text(l10n.graveOpen),
-    );
-  }
+  Widget _graveButton(DateTime date, VerifiedRun run) => OutlinedButton(
+    onPressed: _busy ? null : () => GravePublication.open(context, widget.api, date, run),
+    child: Text(context.l10n.graveOpen),
+  );
 
   @override
   Widget build(BuildContext context) {

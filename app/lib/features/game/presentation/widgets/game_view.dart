@@ -29,6 +29,8 @@ class GameView extends StatefulWidget {
 }
 
 class _GameViewState extends State<GameView> {
+  static const _turnLimitWarningMargin = 100;
+
   Offset _swipe = Offset.zero;
   final _gameFocus = FocusNode();
   final _graveFocus = FocusNode(debugLabel: 'Grave action');
@@ -49,7 +51,22 @@ class _GameViewState extends State<GameView> {
       });
     } else {
       _show(state);
+      if (_isNearTurnLimit(state)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _showTurnLimitWarning();
+        });
+      }
     }
+  }
+
+  bool _isNearTurnLimit(GameUiState state) =>
+      widget.attemptDate != null &&
+      state is GamePlaying &&
+      state.game.turn >= RunRecord.networkActionLimit - _turnLimitWarningMargin;
+
+  void _showTurnLimitWarning() {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(context.l10n.attemptTurnLimitNear(RunRecord.networkActionLimit))));
   }
 
   void _show(GameUiState state) {
@@ -154,6 +171,10 @@ class _GameViewState extends State<GameView> {
               _show(state);
             }
           },
+        ),
+        BlocListener<GameCubit, GameUiState>(
+          listenWhen: (previous, current) => !_isNearTurnLimit(previous) && _isNearTurnLimit(current),
+          listener: (_, _) => _showTurnLimitWarning(),
         ),
         BlocListener<GameCubit, GameUiState>(
           listenWhen: (prev, curr) => prev is GamePlaying && curr is GamePlaying && curr.rejections > prev.rejections,

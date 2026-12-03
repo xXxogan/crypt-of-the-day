@@ -16,6 +16,7 @@ class RunVerification extends StatefulWidget {
     required this.record,
     required this.onSignIn,
     this.attempt,
+    this.contentBuilder,
   });
 
   final DailyApi api;
@@ -23,6 +24,7 @@ class RunVerification extends StatefulWidget {
   final RunRecord record;
   final ActiveAttempt? attempt;
   final VoidCallback onSignIn;
+  final Widget Function(VerifiedRun? run, Widget feedback)? contentBuilder;
 
   @override
   State<RunVerification> createState() => _RunVerificationState();
@@ -55,10 +57,12 @@ class _RunVerificationState extends State<RunVerification> {
       return run;
     } on DailyApiError catch (error) {
       if (active == null || error.code != 'attempt_already_verified') rethrow;
-      final result = (await widget.api.findAttempt(widget.date))?.result;
-      if (result == null) rethrow;
-      await _clear(active);
-      return result;
+      if (await widget.api.findAttempt(widget.date) case DailyAttempt(:final id, result: final result?)
+          when id == active.attempt.id) {
+        await _clear(active);
+        return result;
+      }
+      rethrow;
     }
   }
 
@@ -74,57 +78,66 @@ class _RunVerificationState extends State<RunVerification> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final submission = _submission;
+    Widget show(Widget feedback, {VerifiedRun? run}) => widget.contentBuilder?.call(run, feedback) ?? feedback;
+
     return FutureBuilder<({VerifiedRun? run, bool signInRequired})>(
       future: submission,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return _StatusMessage(l10n.resultSubmitting);
+          return show(_StatusMessage(l10n.resultSubmitting));
         }
         final verified = snapshot.data?.run;
         if (snapshot.data?.signInRequired ?? false) {
-          return Column(
-            children: [
-              _StatusMessage(l10n.resultSignInRequired),
-              TextButton(onPressed: widget.onSignIn, child: Text(l10n.authLogin)),
-            ],
+          return show(
+            Column(
+              children: [
+                _StatusMessage(l10n.resultSignInRequired),
+                TextButton(onPressed: widget.onSignIn, child: Text(l10n.authLogin)),
+              ],
+            ),
           );
         }
         if (verified == null) {
-          return Column(
-            children: [
-              _StatusMessage(l10n.resultSubmissionError),
-              TextButton(
-                onPressed: () {
-                  if (_submission != submission) return;
-                  final retry = _submitForDisplay();
-                  setState(() {
-                    _submission = retry;
-                  });
-                },
-                child: Text(l10n.resultSubmissionRetry),
-              ),
-            ],
+          return show(
+            Column(
+              children: [
+                _StatusMessage(l10n.resultSubmissionError),
+                TextButton(
+                  onPressed: () {
+                    if (_submission != submission) return;
+                    final retry = _submitForDisplay();
+                    setState(() {
+                      _submission = retry;
+                    });
+                  },
+                  child: Text(l10n.resultSubmissionRetry),
+                ),
+              ],
+            ),
           );
         }
-        return Column(
-          children: [
-            _StatusMessage(l10n.resultVerifiedScore(verified.score)),
-            if (widget.attempt != null && verified.status == RunStatus.dead)
-              GravePublication(
-                key: ValueKey(verified.id),
-                api: widget.api,
-                date: widget.date,
-                floor: verified.depth,
-                runId: verified.id,
-              ),
-            if (widget.attempt != null)
-              OutlinedButton(
-                onPressed: () => ReplayPage.open(context, widget.api, widget.date, verified.id),
-                child: Text(l10n.replayOpen),
-              ),
-            const SizedBox(height: 20),
-            DailyLeaderboard(api: widget.api, date: widget.date, runId: verified.id),
-          ],
+        return show(
+          Column(
+            children: [
+              _StatusMessage(l10n.resultVerifiedScore(verified.score)),
+              if (widget.attempt != null && verified.status == RunStatus.dead)
+                GravePublication(
+                  key: ValueKey(verified.id),
+                  api: widget.api,
+                  date: widget.date,
+                  floor: verified.depth,
+                  runId: verified.id,
+                ),
+              if (widget.attempt != null)
+                OutlinedButton(
+                  onPressed: () => ReplayPage.open(context, widget.api, widget.date, verified.id),
+                  child: Text(l10n.replayOpen),
+                ),
+              const SizedBox(height: 20),
+              DailyLeaderboard(api: widget.api, date: widget.date, runId: verified.id),
+            ],
+          ),
+          run: verified,
         );
       },
     );

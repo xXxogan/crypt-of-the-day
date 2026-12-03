@@ -56,6 +56,7 @@ Future<void> _openMenu(WidgetTester tester, Locale locale) async {
 const _owner = 'account';
 const _old = '2026-11-24';
 const _today = '2026-11-25';
+const _tomorrow = '2026-11-26';
 
 Map<String, Object?> _openAttempt(String date) => {
   'id': 'attempt-$date',
@@ -72,12 +73,15 @@ http.Response _json(Object value, [int status = 200]) =>
 Future<LocalAttempts> _networkMenu(
   FutureOr<http.Response> Function(http.Request request) handle, {
   http.Response Function()? refresh,
+  String Function()? currentDate,
 }) async {
   await getIt.reset();
   configureDependencies(
     apiUrl: 'http://127.0.0.1:8000',
     client: MockClient((request) async {
-      if (request.url.path == '/api/day') return _json({'date': _today, 'seed': 0, 'rules': 3});
+      if (request.url.path == '/api/day') {
+        return _json({'date': currentDate?.call() ?? _today, 'seed': 0, 'rules': 3});
+      }
       if (request.url.path == '/api/auth/refresh') {
         return refresh?.call() ?? _json({'access_token': 'token', 'account_id': _owner, 'expires_in': 900});
       }
@@ -300,66 +304,163 @@ void main() {
     expect(submissions, 1);
   });
 
-  testWidgets('refreshes the menu after the game route is replaced by a verified death', (tester) async {
+  for (final rollover in [false, true]) {
+    testWidgets('refreshes the menu after a verified death with rollover=$rollover', (tester) async {
+      final death = referenceRuns.singleWhere((run) => run.expectedStatus == RunStatus.dead);
+      final record = death.record;
+      final date = DateTime.parse('${_today}T00:00:00Z');
+      final result = {
+        'id': 42,
+        'date': _today,
+        'score': 40,
+        'depth': 1,
+        'kills': 5,
+        'status': 'dead',
+        'state_hash': 'FDCF851D',
+      };
+      var verified = false;
+      final local = await _networkMenu((request) {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/attempts'):
+            if (request.url.queryParameters['date'] == _tomorrow) return _json({'attempt': null});
+            return _json({
+              'attempt': {
+                ..._openAttempt(_today),
+                'seed': record.daySeed,
+                if (verified) ...{'status': 'verified', 'result': result},
+              },
+            });
+          case ('POST', '/api/runs'):
+            verified = true;
+            return _json(result, 201);
+          case ('GET', '/api/leaderboard'):
+            return _json({
+              'date': _today,
+              'runs': [result],
+            });
+          case ('GET', '/api/runs/42/grave'):
+            return _json({'can_publish': true, 'grave': null});
+        }
+        fail('Unexpected request ${request.url}');
+      }, currentDate: () => rollover && verified ? _tomorrow : _today);
+      final remote = DailyAttempt('attempt-$_today', date, record.daySeed);
+      final active = await local.open(_owner, remote, startKey: await local.intent(_owner, date));
+      final game = active.restore().session;
+      for (final action in record.actions.take(record.actions.length - 1)) {
+        game.apply(action);
+        await active.save(game);
+      }
+
+      await _openMenu(tester, const Locale('en'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue run'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      tester.element(find.byType(GameView)).read<GameCubit>().act(record.actions.last);
+      await tester.pumpAndSettle();
+      expect(find.text('Publish grave'), findsOneWidget);
+
+      await tester.tap(find.text('Back to menu'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Loading…'), findsNothing);
+      if (rollover) {
+        expect(find.text('Start run'), findsOneWidget);
+        expect(find.text('Verified score: 40'), findsNothing);
+      } else {
+        expect(find.text('Verified score: 40'), findsOneWidget);
+        expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Grave')).onPressed, isNotNull);
+      }
+    });
+  }
+
+  testWidgets('refreshes a visible menu at the UTC day boundary', (tester) async {
+    var currentDate = _today;
+    await _networkMenu((request) {
+      expect(request.url.path, '/api/attempts');
+      return _json({
+        'attempt': request.url.queryParameters['date'] == _today
+            ? {
+                ..._openAttempt(_today),
+                'status': 'verified',
+                'result': {
+                  'id': 42,
+                  'date': _today,
+                  'score': 40,
+                  'depth': 1,
+                  'kills': 5,
+                  'status': 'dead',
+                  'state_hash': 'FDCF851D',
+                },
+              }
+            : null,
+      });
+    }, currentDate: () => currentDate);
+    await _openMenu(tester, const Locale('en'));
+    await tester.pumpAndSettle();
+    expect(find.text('Verified score: 40'), findsOneWidget);
+
+    currentDate = _tomorrow;
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start run'), findsOneWidget);
+    expect(find.text('Verified score: 40'), findsNothing);
+  });
+
+  testWidgets('opens a past verified run outside the leaderboard without local data', (tester) async {
+    final lookedUpDates = <String?>[];
     final death = referenceRuns.singleWhere((run) => run.expectedStatus == RunStatus.dead);
-    final record = death.record;
-    final date = DateTime.parse('${_today}T00:00:00Z');
     final result = {
       'id': 42,
-      'date': _today,
+      'date': _old,
       'score': 40,
       'depth': 1,
       'kills': 5,
       'status': 'dead',
       'state_hash': 'FDCF851D',
     };
-    var verified = false;
     final local = await _networkMenu((request) {
-      switch ((request.method, request.url.path)) {
-        case ('GET', '/api/attempts'):
+      switch (request.url.path) {
+        case '/api/attempts':
+          expect(request.headers['authorization'], 'Bearer token');
+          final date = request.url.queryParameters['date'];
+          lookedUpDates.add(date);
           return _json({
-            'attempt': {
-              ..._openAttempt(_today),
-              'seed': record.daySeed,
-              if (verified) ...{'status': 'verified', 'result': result},
-            },
+            'attempt': date == _old
+                ? {..._openAttempt(_old), 'seed': death.record.daySeed, 'status': 'verified', 'result': result}
+                : null,
           });
-        case ('POST', '/api/runs'):
-          verified = true;
-          return _json(result, 201);
-        case ('GET', '/api/leaderboard'):
-          return _json({
-            'date': _today,
-            'runs': [result],
-          });
-        case ('GET', '/api/runs/42/grave'):
+        case '/api/leaderboard':
+          return _json({'error': 'temporarily_unavailable'}, 503);
+        case '/api/runs/42/grave':
           return _json({'can_publish': true, 'grave': null});
+        case '/api/runs/42/replay':
+          expect(request.headers['authorization'], 'Bearer token');
+          return _json({'run': result, 'seed': death.record.daySeed, 'rules': 3, 'record': death.encoded});
+        default:
+          fail('Unexpected request ${request.url}');
       }
-      fail('Unexpected request ${request.url}');
     });
-    final remote = DailyAttempt('attempt-$_today', date, record.daySeed);
-    final active = await local.open(_owner, remote, startKey: await local.intent(_owner, date));
-    final game = active.restore().session;
-    for (final action in record.actions.take(record.actions.length - 1)) {
-      game.apply(action);
-      await active.save(game);
-    }
+    expect(await local.previousDates(_owner, DateTime.utc(2026, 11, 25)), isEmpty);
 
     await _openMenu(tester, const Locale('en'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue run'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    tester.element(find.byType(GameView)).read<GameCubit>().act(record.actions.last);
+    await tester.tap(find.text('Past leaderboards'));
+    await tester.pumpAndSettle();
+
+    expect(lookedUpDates, [_today, _old]);
+    expect(find.text('Verified score for 11/24/2026: 40'), findsOneWidget);
+    expect(find.text('Watch replay'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Grave'));
     await tester.pumpAndSettle();
     expect(find.text('Publish grave'), findsOneWidget);
-
-    await tester.tap(find.text('Back to menu'));
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
-
-    expect(find.text('Loading…'), findsNothing);
-    expect(find.text('Verified score: 40'), findsOneWidget);
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Grave')).onPressed, isNotNull);
+    await tester.tap(find.text('Watch replay'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Turn 0 of ${death.record.actions.length}'), findsOneWidget);
   });
 
   testWidgets('reopens inscription for an already confirmed death from the menu', (tester) async {

@@ -178,6 +178,91 @@ void main() {
     expect(find.text('Play again'), findsNothing);
   });
 
+  testWidgets('a conflicting run displays the entire result already verified by the server', (tester) async {
+    final record = twoFloorReference.record;
+    final run = {
+      'id': 42,
+      'date': '2026-11-23',
+      'score': 86,
+      'depth': 1,
+      'kills': 7,
+      'status': 'dead',
+      'state_hash': 'FEDCBA98',
+    };
+    final attempt = {
+      'id': 'bound-attempt',
+      'date': '2026-11-23',
+      'seed': record.daySeed,
+      'rules': RunRecord.formatVersion,
+      'status': 'open',
+      'result': null,
+    };
+    var submissions = 0;
+    await getIt.reset();
+    configureDependencies(
+      apiUrl: 'http://127.0.0.1:8000',
+      client: MockClient((request) async {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/day'):
+            return http.Response(
+              jsonEncode({'date': '2026-11-23', 'seed': record.daySeed, 'rules': RunRecord.formatVersion}),
+              200,
+            );
+          case ('POST', '/api/auth/refresh'):
+            return http.Response('{"access_token":"access","expires_in":900,"account_id":"owner"}', 200);
+          case ('POST', '/api/attempts'):
+            return http.Response(jsonEncode({'attempt': attempt, 'can_initialize': true}), 201);
+          case ('POST', '/api/runs'):
+            submissions++;
+            expect(jsonDecode(request.body), {'attempt_id': 'bound-attempt', 'record': record.encode()});
+            return http.Response('{"error":"attempt_already_verified"}', 409);
+          case ('GET', '/api/attempts'):
+            expect(request.url.queryParameters, {'date': '2026-11-23'});
+            return http.Response(
+              jsonEncode({
+                'attempt': submissions == 0 ? null : {...attempt, 'status': 'verified', 'result': run},
+              }),
+              200,
+            );
+          case ('GET', '/api/graves'):
+            final floor = int.parse(request.url.queryParameters['floor']!);
+            return http.Response(jsonEncode({'date': '2026-11-23', 'floor': floor, 'graves': []}), 200);
+          case ('GET', '/api/runs/42/grave'):
+            return http.Response('{"can_publish":true,"grave":null}', 200);
+          case ('GET', '/api/leaderboard'):
+            return http.Response('{"date":"2026-11-23","runs":[]}', 200);
+          default:
+            fail('Unexpected request: ${request.url}');
+        }
+      }),
+    );
+    await getIt.unregister<LocalAttempts>();
+    getIt.registerSingleton(LocalAttempts(getIt<DailyApi>().serverKey, storage: MemoryAttemptStorage()));
+    getIt<Talker>().configure(settings: TalkerSettings(useConsoleLogs: false));
+    await _pumpApp(tester, locale: const Locale('en'));
+    await tester.tap(find.text('Start run'));
+    await _advanceTransition(tester);
+    final cubit = tester.element(find.byType(GameView)).read<GameCubit>();
+    for (final action in record.actions) {
+      cubit.act(action);
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(submissions, 1);
+    expect(find.text('Died'), findsOneWidget);
+    for (final value in ['1', '7', '86', 'FEDCBA98']) {
+      expect(find.text(value), findsOneWidget);
+    }
+    for (final localValue in ['You escaped', '2', '205', 'DAB6FA8F']) {
+      expect(find.text(localValue), findsNothing);
+    }
+    expect(find.text('Verified score: 86'), findsOneWidget);
+    expect(find.text('Publish grave'), findsOneWidget);
+    expect(find.text('Watch replay'), findsOneWidget);
+    expect(find.text('Retry verification'), findsNothing);
+  });
+
   testWidgets(
     'descending keeps the game open and Enter finishes at the campfire',
     variant: const TargetPlatformVariant({TargetPlatform.macOS}),

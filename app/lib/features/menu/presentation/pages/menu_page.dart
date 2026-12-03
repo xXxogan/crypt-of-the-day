@@ -146,6 +146,7 @@ class _MenuPageState extends State<MenuPage> {
           local: attempts,
           day: day,
           reloadDay: context.read<MenuCubit>().load,
+          refreshDay: context.read<MenuCubit>().refreshDay,
         )
       else
         FilledButton(
