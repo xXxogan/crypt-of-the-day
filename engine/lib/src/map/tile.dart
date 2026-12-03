@@ -1,1 +1,1 @@
-enum Tile { wall, floor, stairsDown }
+enum Tile { wall, floor, stairsDown, campfire }

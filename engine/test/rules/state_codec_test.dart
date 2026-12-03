@@ -109,7 +109,7 @@ void main() {
     test('layout: header words in contract order', () {
       final s = GameSession.start(0x01020304);
       final d = ByteData.sublistView(s.serialize());
-      expect(d.getUint32(0, Endian.little), 1);
+      expect(d.getUint32(0, Endian.little), RunRecord.formatVersion);
       expect(d.getUint32(4, Endian.little), 0x01020304);
       expect(d.getUint32(8, Endian.little), 1);
       expect(d.getUint32(12, Endian.little), 0);
@@ -127,15 +127,17 @@ void main() {
       expect(d.getUint32(40, Endian.little), rngMonsters.state, reason: 'rngMonsters after spawn');
       expect(d.getUint32(44, Endian.little), Seeds.stream(floorSeed, RngStream.combat), reason: 'rngCombat untouched');
 
-      expect(d.getUint32(48, Endian.little), 0, reason: 'killed.length');
+      final vial = s.state.vial!;
+      expect(d.getUint32(48, Endian.little), vial.y * _w + vial.x + 1);
+      expect(d.getUint32(52, Endian.little), 0, reason: 'killed.length');
       final monsters = s.state.monsters;
-      expect(d.getUint32(52, Endian.little), monsters.length);
+      expect(d.getUint32(56, Endian.little), monsters.length);
       final m = monsters.first;
       expect(
-        [for (var i = 0; i < 5; i++) d.getUint32(56 + 4 * i, Endian.little)],
+        [for (var i = 0; i < 5; i++) d.getUint32(60 + 4 * i, Endian.little)],
         [m.id, m.kind.index, m.pos.x, m.pos.y, m.hp],
       );
-      final tilesAt = 56 + 20 * monsters.length;
+      final tilesAt = 60 + 20 * monsters.length;
       expect(d.buffer.asUint8List(d.offsetInBytes + tilesAt, s.state.map.tiles.length), s.state.map.tiles);
     });
 
@@ -185,7 +187,7 @@ void main() {
     });
 
     test('wrong version', () {
-      expectBad(patched((d) => d.setUint32(0, 2, Endian.little)), 'version');
+      expectBad(patched((d) => d.setUint32(0, 4, Endian.little)), 'version');
     });
 
     test('unknown enum indices', () {

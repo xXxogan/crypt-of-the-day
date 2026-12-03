@@ -1,17 +1,93 @@
-# crypt_of_the_day
+# Склеп дня
 
-A new Flutter project.
+Ежедневный пошаговый рогалик. Движок на Dart воспроизводит забег по seed и списку действий. Клиент Flutter использует Flame для изометрического поля.
 
-## Getting Started
+## Офлайн-игра
 
-This project is a starting point for a Flutter application.
+Требуются Flutter и Dart с версиями SDK из `pubspec.yaml`. Подготовьте workspace и сгенерируйте код клиента.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+cd app
+flutter pub get
+flutter gen-l10n
+dart run build_runner build
+flutter run -d chrome
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Локальный сетевой забег
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Установите [uv](https://docs.astral.sh/uv/getting-started/installation/) и выполните команды из корня репозитория. uv использует Python 3.14 и устанавливает зависимости из `backend/uv.lock`. Django хранит данные в `backend/db-game.sqlite3`. Абсолютный путь к базе можно задать через `CRYPT_DB_PATH`.
+
+Django запускает верификатор через Dart, поэтому сначала подготовьте workspace как описано выше и убедитесь, что `dart` доступен в `PATH`.
+
+Исходники Django находятся в `backend/src/crypt_backend`. При синхронизации uv подключает пакет из этого каталога, поэтому правки подхватываются без переустановки.
+
+```sh
+uv sync --directory backend --locked
+uv run --directory backend --locked python manage.py migrate
+uv run --directory backend --locked python manage.py createsuperuser
+export CRYPT_AUTH_SIGNING_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+export CRYPT_AUTH_COOKIE_INSECURE=1
+uv run --directory backend --locked python manage.py runserver 127.0.0.1:8000
+```
+
+Для первого запуска создайте учётную запись и используйте её имя и пароль в игре. Ключ подписи должен содержать не менее 32 байт. Для сохранения сессий при повторном запуске сервера используйте тот же ключ. Настройка `CRYPT_AUTH_COOKIE_INSECURE=1` предназначена для локального HTTP на loopback. В развёрнутой среде используются HTTPS и защищённая cookie.
+
+Во втором терминале запустите клиент с серверным seed. Для локального запуска Web и API используйте одинаковое имя хоста `127.0.0.1`, чтобы браузер передавал cookie при обновлении сессии.
+
+```sh
+cd app
+flutter run -d chrome --web-hostname=127.0.0.1 --web-port=8080 --dart-define=CRYPT_API_URL=http://127.0.0.1:8000
+```
+
+Сервер начинает новый день в полночь UTC. После смерти или выхода у костра клиент отправляет запись действий и показывает подтверждённый результат и таблицу дня. Без `CRYPT_API_URL` игра остаётся доступна офлайн. В обоих режимах на первом этаже есть один флакон, который лечит сразу при подборе.
+
+Могилы доступны в сетевом режиме. Если запускаете `main.dart` из IDE, укажите такой же `--dart-define=CRYPT_API_URL=…` в аргументах запуска. После подтверждённой гибели опубликуйте надпись на экране итога или откройте «Могила» под подтверждённым счётом в меню. Другой игрок увидит могилу в забеге за ту же дату, когда откроет её клетку на нужном этаже.
+
+По умолчанию Django запускает верификатор через Dart SDK. Можно собрать отдельный бинарник и указать его абсолютный путь при запуске Django.
+
+```sh
+mkdir -p verifier/build
+dart compile exe verifier/bin/verify.dart -o verifier/build/verify-run
+CRYPT_VERIFIER_EXECUTABLE="$PWD/verifier/build/verify-run" uv run --directory backend --locked python manage.py runserver 127.0.0.1:8000
+```
+
+Новая локальная база создаётся командами миграции и создания аккаунта выше. Прежняя тестовая база `backend/db.sqlite3` остаётся на диске. Если Django запускает проверку через `CRYPT_VERIFIER_EXECUTABLE`, пересоберите бинарник из текущих исходников.
+
+## Сборка для развёртывания
+
+Из корня репозитория соберите два локальных образа Linux amd64 и манифесты с тем же тегом. Нужны Flutter, Dart, Docker Buildx и kubectl.
+
+```sh
+deploy/build-images.sh release-1 https://crypt-of-the-day.duckdns.org
+sh deploy/k8s/render.sh release-1 > /tmp/crypt-of-the-day-release-1.yaml
+```
+
+Сборка создаёт образы `crypt-of-the-day-api:release-1` и `crypt-of-the-day-web:release-1`. Рендеринг манифестов не обращается к кластеру. Манифесты используют namespace `crypt-of-the-day`, отдельный том SQLite и Secret `crypt-of-the-day-api` с ключами `CRYPT_DJANGO_SECRET_KEY` и `CRYPT_AUTH_SIGNING_KEY`.
+
+GitHub Actions запускает тесты, собирает образы и проверяет их HTTP-ответы. После успешной проверки пуша в `main` workflow публикует архив образов в релизе `deploy-<SHA>`. Таймер на VPS проверяет релиз текущего коммита, сверяет контрольную сумму и обновляет два игровых Deployment. При неуспешной проверке готовности или публичного HTTP таймер возвращает предыдущие образы. Процедура меняет образы, поэтому миграции SQLite должны быть совместимы с предыдущей версией приложения для отката.
+
+## Тесты
+
+```sh
+cd engine
+dart test
+```
+
+```sh
+cd verifier
+dart test
+```
+
+```sh
+cd app
+flutter test
+```
+
+Из корня репозитория запустите тесты Django и проверки Ruff.
+
+```sh
+uv run --directory backend --locked python manage.py test crypt_backend
+uv run --directory backend --locked ruff check .
+uv run --directory backend --locked ruff format --check .
+```

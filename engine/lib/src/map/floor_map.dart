@@ -19,6 +19,9 @@ final class FloorMap {
   final Pos entrance;
   final Pos stairs;
 
+  /// Координаты цели этажа: лестницы или костра.
+  Pos get goal => stairs;
+
   bool inBounds(Pos p) => p.x >= 0 && p.y >= 0 && p.x < width && p.y < height;
 
   Tile at(Pos p) => inBounds(p) ? Tile.values[tiles[p.y * width + p.x]] : Tile.wall;

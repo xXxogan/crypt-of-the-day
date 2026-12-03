@@ -259,7 +259,7 @@ void main() {
       fail('no seed with a follower that would step on the death turn');
     });
 
-    test('any action after descending is rejected with runOver', () {
+    test('descending keeps the run active and spends one turn', () {
       final s = GameSession.start(1);
       final path = Bfs.distances(s.state.map, s.state.map.stairs);
       while (s.state.playerPos != s.state.map.stairs && s.state.status == RunStatus.playing) {
@@ -274,12 +274,12 @@ void main() {
         );
       }
       expect(s.state.status, RunStatus.playing, reason: "died on the way to the stairs");
-      s.apply(const Descend());
-      expect(s.state.status, RunStatus.escaped);
+      final turn = s.state.turn;
+      expect(s.apply(const Descend()), isA<Accepted>());
+      expect(s.state.status, RunStatus.playing);
+      expect(s.state.turn, turn + 1);
+      expect(s.state.floorNumber, 2);
       expect(s.state.score, 100 + s.state.killed.fold(0, (a, k) => a + k.points));
-      for (final a in const [Wait(), Move(Direction.e), Descend()]) {
-        expect(s.apply(a), isA<Rejected>().having((r) => r.reason, 'reason', RejectReason.runOver));
-      }
     });
   });
 }

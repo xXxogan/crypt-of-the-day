@@ -5,7 +5,7 @@ void main() {
   group('RunRecord', () {
     test('encode: 8 lowercase hex digits, colon, action codes', () {
       final r = RunRecord(0xABCDEF, [const Move(Direction.n), const Move(Direction.nw), const Wait(), const Descend()]);
-      expect(r.encode(), '00abcdef:0789');
+      expect(r.encode(), '3:00abcdef:0789');
     });
 
     test('round-trips, including empty action list and max seed', () {
@@ -27,11 +27,11 @@ void main() {
         '00000001',
         '0000001:01',
         '000000001:01',
-        'zzzzzzzz:01',
-        '0000000G:01',
-        '00000001:0a',
-        '00000001:0 1',
-        '00000001:-1',
+        '3:zzzzzzzz:01',
+        '3:0000000G:01',
+        '3:00000001:0b',
+        '3:00000001:0 1',
+        '3:00000001:-1',
         '00000001:01:2',
       ]) {
         expect(() => RunRecord.decode(bad), throwsFormatException, reason: bad);
@@ -39,7 +39,21 @@ void main() {
     });
 
     test('decode accepts uppercase hex seed', () {
-      expect(RunRecord.decode('0000ABCD:').daySeed, 0xABCD);
+      expect(RunRecord.decode('3:0000ABCD:').daySeed, 0xABCD);
+    });
+
+    test('records encode the finish action as a', () {
+      const record = RunRecord(0xABCDEF, [Wait(), Descend(), Finish()]);
+      expect(record.encode(), '3:00abcdef:89a');
+      final decoded = RunRecord.decode(record.encode());
+      expect(decoded.daySeed, record.daySeed);
+      expect(decoded.actions, record.actions);
+    });
+
+    test('decode rejects malformed or unsupported records', () {
+      for (final bad in ['4:00000001:9a', '2:00000001:9a', '3:0000001:9a', '3:00000001:9A', '3:00000001:9a:']) {
+        expect(() => RunRecord.decode(bad), throwsFormatException, reason: bad);
+      }
     });
   });
 }

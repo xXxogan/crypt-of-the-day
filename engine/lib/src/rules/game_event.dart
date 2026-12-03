@@ -17,6 +17,12 @@ final class PlayerMoved extends GameEvent {
   int get hashCode => to.hashCode;
 }
 
+final class VialPickedUp extends GameEvent {
+  const VialPickedUp(this.restoredHp);
+
+  final int restoredHp;
+}
+
 final class PlayerBumpedWall extends GameEvent {
   const PlayerBumpedWall();
 }
@@ -55,4 +61,8 @@ final class PlayerDied extends GameEvent {
 
 final class PlayerDescended extends GameEvent {
   const PlayerDescended();
+}
+
+final class PlayerFinished extends GameEvent {
+  const PlayerFinished();
 }

@@ -4,31 +4,27 @@ import 'package:crypt_engine/crypt_engine.dart';
 import 'package:crypt_of_the_day/features/game/presentation/input/swipe_interpreter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Screen coordinates: y points down, so +90 degrees is "south".
-Offset _at(double degrees, [double length = 100]) => Offset.fromDirection(degrees * math.pi / 180, length);
-
 void main() {
-  test('eight directions by angle', () {
+  test('swipe directions follow floor axes and diagonals', () {
     final expected = {
-      0.0: Direction.e,
-      45.0: Direction.se,
-      90.0: Direction.s,
-      135.0: Direction.sw,
-      180.0: Direction.w,
-      -135.0: Direction.nw,
-      -90.0: Direction.n,
-      -45.0: Direction.ne,
+      const Offset(56, 0): Direction.e,
+      const Offset(56, 56): Direction.se,
+      const Offset(0, 26): Direction.s,
+      const Offset(-56, 56): Direction.sw,
+      const Offset(-56, 0): Direction.w,
+      const Offset(-56, -56): Direction.nw,
+      const Offset(0, -26): Direction.n,
+      const Offset(56, -56): Direction.ne,
     };
-    expected.forEach((angle, direction) {
-      expect(SwipeInterpreter.directionOf(_at(angle)), direction, reason: '$angle');
+    expected.forEach((delta, direction) {
+      expect(SwipeInterpreter.directionOf(delta), direction, reason: '$delta');
     });
   });
 
-  test('sector lower bound is inclusive', () {
-    expect(SwipeInterpreter.directionOf(_at(22.5)), Direction.se);
-    expect(SwipeInterpreter.directionOf(_at(22.4)), Direction.e);
-    expect(SwipeInterpreter.directionOf(_at(-22.5)), Direction.e);
-    expect(SwipeInterpreter.directionOf(_at(-22.6)), Direction.ne);
+  test('small deviations from a horizontal swipe still cross a shared edge', () {
+    expect(SwipeInterpreter.directionOf(const Offset(28, 11)), Direction.e);
+    expect(SwipeInterpreter.directionOf(const Offset(28, -11)), Direction.e);
+    expect(SwipeInterpreter.directionOf(Offset.fromDirection(math.pi / 7, 100)), Direction.se);
   });
 
   test('too short is ignored', () {

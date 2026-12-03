@@ -30,5 +30,6 @@ abstract final class KeyBindings {
     LogicalKeyboardKey.enter: const Descend(),
   };
 
-  static GameAction? actionFor(LogicalKeyboardKey key) => _bindings[key];
+  static GameAction? actionFor(LogicalKeyboardKey key, {Tile? tile}) =>
+      key == LogicalKeyboardKey.enter && tile == Tile.campfire ? const Finish() : _bindings[key];
 }

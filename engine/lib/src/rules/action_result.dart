@@ -1,6 +1,6 @@
 import 'game_event.dart';
 
-enum RejectReason { notOnStairs, runOver }
+enum RejectReason { notOnStairs, runOver, notAtCampfire }
 
 sealed class ActionResult {
   const ActionResult();

@@ -6,6 +6,7 @@ abstract final class EventText {
   /// `null` — событие в журнал не пишется.
   static String? of(AppLocalizations l10n, GameEvent e) => switch (e) {
     PlayerMoved() || PlayerWaited() => null,
+    VialPickedUp(:final restoredHp) => restoredHp == 0 ? l10n.eventVialFullHealth : l10n.eventVialHealing(restoredHp),
     PlayerAttacked(:final target, :final hit, :final damage) =>
       hit ? l10n.eventPlayerHit(monster(l10n, target), damage) : l10n.eventPlayerMiss(monster(l10n, target)),
     MonsterAttacked(:final attacker, :final hit, :final damage) =>
@@ -16,6 +17,7 @@ abstract final class EventText {
     PlayerDied(:final killer) => l10n.eventPlayerDied(_capitalized(monster(l10n, killer))),
     PlayerBumpedWall() => l10n.eventBump,
     PlayerDescended() => l10n.eventDescend,
+    PlayerFinished() => l10n.eventFinish,
   };
 
   static String monster(AppLocalizations l10n, MonsterKind k) => switch (k) {

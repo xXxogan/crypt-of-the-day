@@ -26,6 +26,7 @@ void main() {
     expect(EventText.of(ru, const PlayerDied(.orc)), 'Орк убивает тебя');
     expect(EventText.of(ru, const PlayerBumpedWall()), 'Стена.');
     expect(EventText.of(ru, const PlayerDescended()), 'Ты спускаешься…');
+    expect(EventText.of(ru, const PlayerFinished()), 'Ты добрался до костра.');
   });
 
   test('every event type maps to its own en line', () {
@@ -40,11 +41,18 @@ void main() {
     expect(EventText.of(en, const PlayerDied(.orc)), 'Orc kills you');
     expect(EventText.of(en, const PlayerBumpedWall()), 'A wall.');
     expect(EventText.of(en, const PlayerDescended()), 'You descend…');
+    expect(EventText.of(en, const PlayerFinished()), 'You reached the campfire.');
   });
 
   test('moves and waits are not logged', () {
     expect(EventText.of(ru, const PlayerMoved(Pos(1, 1))), isNull);
     expect(EventText.of(ru, const PlayerWaited()), isNull);
+  });
+
+  test('a vial reports actual healing or full health', () {
+    expect(EventText.of(ru, const VialPickedUp(4)), 'Флакон лечения: +4 HP');
+    expect(EventText.of(en, const VialPickedUp(6)), 'Healing vial: +6 HP');
+    expect(EventText.of(ru, const VialPickedUp(0)), 'Флакон потрачен. Здоровье полное.');
   });
 
   test('russian damage agrees with the number: 1 урон, 2 урона, 5 урона', () {

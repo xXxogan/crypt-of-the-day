@@ -1,0 +1,101 @@
+name: CI and deployment
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crypt-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.47.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = abaf9c523780a608bd46686fd5e53740a07077f8
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: 0.13.7
+      - name: Prepare Dart workspace
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter gen-l10n
+          dart run build_runner build
+      - name: Test engine and verifier
+        run: |
+          (cd engine && dart test)
+          (cd verifier && dart test)
+      - name: Test Flutter
+        working-directory: app
+        run: flutter test
+      - name: Test Django
+        run: |
+          uv run --directory backend --locked python manage.py test crypt_backend
+          uv run --directory backend --locked python manage.py makemigrations --check --dry-run
+          uv run --directory backend --locked ruff check .
+          uv run --directory backend --locked ruff format --check .
+      - name: Build and verify images and manifests
+        run: |
+          deploy/build-images.sh "$GITHUB_SHA" https://crypt-of-the-day.duckdns.org
+          sh deploy/k8s/render.sh "$GITHUB_SHA" > "$RUNNER_TEMP/game.yaml"
+          deploy/smoke-images.sh "$GITHUB_SHA"
+      - name: Package images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker image save --platform linux/amd64 \
+            "crypt-of-the-day-api:$GITHUB_SHA" "crypt-of-the-day-web:$GITHUB_SHA" |
+            gzip -1 > "$RUNNER_TEMP/crypt-linux-amd64.tar.gz"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: deployment-images
+          path: ${{ runner.temp }}/crypt-linux-amd64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: deployment-images
+          path: ${{ runner.temp }}/release
+      - name: Publish tested images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="deploy-$GITHUB_SHA"
+          if [[ $(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null) == true ]]; then
+            gh release upload "$tag" "$RUNNER_TEMP/release/crypt-linux-amd64.tar.gz" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+            grep -Fxq crypt-linux-amd64.tar.gz; then
+            echo "Deployment release for this commit already exists"
+            exit 0
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/release/crypt-linux-amd64.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Deployment ${GITHUB_SHA:0:12}" --notes "Tested Linux amd64 images for $GITHUB_SHA." \
+            --prerelease --latest=false

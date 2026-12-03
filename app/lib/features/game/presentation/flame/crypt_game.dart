@@ -10,6 +10,8 @@ import '../../../../app/theme/app_colors.dart';
 import '../input/key_bindings.dart';
 import '../render/field_renderer.dart';
 import '../render/screen_builder.dart';
+import 'camera_math.dart';
+import 'isometric_field.dart';
 
 class CryptGame extends FlameGame with KeyboardEvents {
   CryptGame({required this.onAction});
@@ -20,30 +22,51 @@ class CryptGame extends FlameGame with KeyboardEvents {
   GameState? _state;
   int _revision = -1;
   bool _dirty = false;
-  double _fontSize = 16;
+  double fieldScale = 1;
+  double devicePixelRatio = 1;
+  bool reduceMotion = false;
+  Map<Pos, bool> graves = const {};
+  double _elapsed = 0;
+  FloorMap? _map;
+  Pos? _previewTarget;
+  double? _previewTimeLeft;
+  static const _previewDuration = .24;
 
-  double get fontSize => _fontSize;
-
-  /// Новый размер шрифта перестраивает растр поля на следующем update.
-  set fontSize(double value) {
-    if (value == _fontSize) return;
-    _fontSize = value;
-    _dirty = true;
+  StepPreview? get stepPreview {
+    final state = _state;
+    final target = _previewTarget;
+    if (state == null ||
+        target == null ||
+        !state.map.inBounds(target) ||
+        state.visible[target.y * FloorMap.width + target.x] == 0) {
+      return null;
+    }
+    return (pos: target, blocked: state.map.at(target) == Tile.wall);
   }
 
-  double _devicePixelRatio = 1;
-
-  set devicePixelRatio(double value) {
-    if (value == _devicePixelRatio) return;
-    _devicePixelRatio = value;
-    _dirty = true;
+  void previewMove(Direction? direction) {
+    final state = _state;
+    _previewTarget = state == null || direction == null ? null : state.playerPos + direction;
+    _previewTimeLeft = null;
   }
+
+  void act(GameAction action) {
+    previewMove(action is Move ? action.direction : null);
+    _previewTimeLeft = _previewTarget == null ? null : _previewDuration;
+    onAction(action);
+  }
+
+  FieldOverlay overlay = CameraMath.noOverlay;
 
   @override
   Color backgroundColor() => AppColors.background;
 
   void show(GameState state, int revision) {
     if (identical(state, _state) && revision == _revision) return;
+    if (!identical(_map, state.map)) {
+      _map = state.map;
+      previewMove(null);
+    }
     _state = state;
     _revision = revision;
     _dirty = true;
@@ -52,9 +75,18 @@ class CryptGame extends FlameGame with KeyboardEvents {
   @override
   void update(double dt) {
     super.update(dt);
+    if (!reduceMotion) _elapsed += dt;
+    final timeLeft = _previewTimeLeft;
+    if (timeLeft != null) {
+      if (timeLeft <= dt) {
+        previewMove(null);
+      } else {
+        _previewTimeLeft = timeLeft - dt;
+      }
+    }
     final state = _state;
     if (_dirty && state != null) {
-      _renderer.update(ScreenBuilder.build(state), _fontSize, _devicePixelRatio);
+      _renderer.update(ScreenBuilder.build(state));
       _dirty = false;
     }
   }
@@ -64,27 +96,28 @@ class CryptGame extends FlameGame with KeyboardEvents {
     super.render(canvas);
     final state = _state;
     if (state == null) return;
-    // Канвас Flame не обрезан по GameWidget: смещённая камерой карта залезала на HUD.
-    canvas
-      ..save()
-      ..clipRect(Offset.zero & size.toSize());
-    _renderer.render(canvas, _origin(state.playerPos));
-    canvas.restore();
-  }
-
-  /// Центрирует `@`, но не уводит край карты внутрь экрана, если карта больше экрана.
-  Offset _origin(Pos player) {
-    final cell = _renderer.cell;
-    double axis(double viewport, double cellSize, int count, int at) {
-      final map = cellSize * count;
-      if (map <= viewport) return (viewport - map) / 2;
-      final centered = viewport / 2 - (at + 0.5) * cellSize;
-      return centered.clamp(viewport - map, 0);
-    }
-
-    return Offset(
-      axis(size.x, cell.width, FloorMap.width, player.x),
-      axis(size.y, cell.height, FloorMap.height, player.y),
+    final field = size.toSize();
+    final safe = CameraMath.safeArea(field, overlay.dpad, top: overlay.top, bottom: overlay.bottom);
+    final origin = IsometricField.origin(
+      state.playerPos,
+      safe: safe,
+      focus: overlay.focusOnCenter ? field.center(Offset.zero) : safe.center,
+      scale: fieldScale,
+    );
+    final vial = state.vial;
+    final vialIndex = vial == null ? null : vial.y * FloorMap.width + vial.x;
+    _renderer.render(
+      canvas,
+      size: field,
+      origin: origin,
+      scale: fieldScale,
+      pixelRatio: devicePixelRatio,
+      seconds: reduceMotion ? 0 : _elapsed,
+      stepPreview: stepPreview,
+      graves: graves,
+      vial: vial != null && vialIndex != null && state.explored[vialIndex] != 0
+          ? (pos: vial, dim: state.visible[vialIndex] == 0)
+          : null,
     );
   }
 
@@ -92,14 +125,24 @@ class CryptGame extends FlameGame with KeyboardEvents {
   KeyEventResult onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     // Shift + '.' на разных раскладках приходит как period с символом '>'.
-    final action = event.character == '>' ? const Descend() : KeyBindings.actionFor(event.logicalKey);
+    final state = _state;
+    final action = event.character == '>'
+        ? const Descend()
+        : KeyBindings.actionFor(event.logicalKey, tile: state?.map.at(state.playerPos));
     if (action == null) return KeyEventResult.ignored;
-    onAction(action);
+    act(action);
     return KeyEventResult.handled;
   }
 
   @override
+  void onGameResize(Vector2 size) {
+    if (hasLayout && size != canvasSize) previewMove(null);
+    super.onGameResize(size);
+  }
+
+  @override
   void onRemove() {
+    previewMove(null);
     _renderer.dispose();
     super.onRemove();
   }

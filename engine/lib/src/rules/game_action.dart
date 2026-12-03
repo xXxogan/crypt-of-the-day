@@ -3,13 +3,14 @@ import '../geo/direction.dart';
 sealed class GameAction {
   const GameAction();
 
-  /// Код в записи забега: 0..7 — Move(Direction.values[code]), 8 — Wait, 9 — Descend.
+  /// 0..7 — Move(Direction.values[code]), 8 — Wait, 9 — Descend, 10 — Finish.
   int get code;
 
   static GameAction decode(int code) => switch (code) {
     >= 0 && < 8 => Move(Direction.values[code]),
     8 => const Wait(),
     9 => const Descend(),
+    10 => const Finish(),
     _ => throw FormatException('Unknown action code', code),
   };
 }
@@ -50,4 +51,14 @@ final class Descend extends GameAction {
 
   @override
   String toString() => 'Descend';
+}
+
+final class Finish extends GameAction {
+  const Finish();
+
+  @override
+  int get code => 10;
+
+  @override
+  String toString() => 'Finish';
 }

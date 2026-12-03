@@ -20,6 +20,7 @@ abstract interface class GameState {
   FloorMap get map;
   Pos get playerPos;
   int get playerHp;
+  Pos? get vial;
 
   /// Живые, по возрастанию id.
   List<Monster> get monsters;

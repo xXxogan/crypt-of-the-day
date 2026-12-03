@@ -1,11 +1,98 @@
 {
   "@@locale": "ru",
   "appTitle": "Склеп дня",
-  "menuFontCheck": "Шрифт: Ж Я ─│┌┐└┘ ░▒▓ #.@gko>",
-  "@menuFontCheck": {
-    "description": "Временная строка фундамента: проверка кириллицы и псевдографики шрифтом JetBrains Mono"
+  "menuLoading": "Загрузка…",
+  "menuDate": "Подземелье {date}",
+  "@menuDate": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMd"
+      }
+    }
+  },
+  "menuSeed": "Seed {seed}",
+  "@menuSeed": {
+    "placeholders": {
+      "seed": {
+        "type": "String"
+      }
+    }
   },
   "menuStart": "Начать забег",
+  "menuError": "Не удалось получить подземелье дня",
+  "menuRetry": "Повторить",
+  "authUsername": "Имя пользователя",
+  "authPassword": "Пароль",
+  "authLogin": "Войти",
+  "authLogout": "Выйти",
+  "authCredentialsError": "Проверьте имя пользователя и пароль.",
+  "authNetworkError": "Не удалось подключиться к учётной записи. Попробуйте ещё раз.",
+  "attemptResume": "Продолжить забег",
+  "attemptPrevious": "Продолжить забег за {date}",
+  "@attemptPrevious": {"placeholders": {"date": {"type": "String"}}},
+  "attemptPreviousScore": "Подтверждённый счёт за {date}: {score}",
+  "@attemptPreviousScore": {"placeholders": {"date": {"type": "String"}, "score": {"type": "int"}}},
+  "attemptNotIssued": "В этот день попытка не была начата.",
+  "attemptMissing": "Продолжите забег в том же браузере или приложении, где вы его начали.",
+  "attemptStorageError": "Не удалось сохранить ход. Откройте меню, чтобы вернуться к последнему сохранению.",
+  "attemptDayChanged": "Открылся новый склеп. Обновите меню, чтобы начать забег дня.",
+  "menuReplayReference": "Переиграть эталонный забег",
+  "menuReferenceOk": "Эталон: OK ({hash})",
+  "@menuReferenceOk": {
+    "placeholders": {
+      "hash": {"type": "String"}
+    }
+  },
+  "menuReferenceMismatch": "Расхождение: ожидалось {expected}, получено {actual}",
+  "@menuReferenceMismatch": {
+    "placeholders": {
+      "expected": {"type": "String"},
+      "actual": {"type": "String"}
+    }
+  },
+  "menuReferenceFailed": "Не удалось переиграть эталонный забег {name}",
+  "@menuReferenceFailed": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "resultDied": "Убит: {monster}",
+  "@resultDied": {
+    "placeholders": {
+      "monster": {"type": "String"}
+    }
+  },
+  "resultEscaped": "Ты выбрался",
+  "resultScore": "Счёт",
+  "resultSignInRequired": "Войдите, чтобы отправить сохранённый результат.",
+  "resultDepth": "Глубина",
+  "resultKills": "Убито",
+  "resultHash": "Хэш",
+  "resultAgain": "Ещё раз",
+  "resultToMenu": "В меню",
+  "resultSubmitting": "Отправляем забег на проверку…",
+  "resultSubmissionError": "Не удалось подтвердить забег",
+  "resultSubmissionRetry": "Повторить проверку",
+  "resultVerifiedScore": "Подтверждённый счёт: {score}",
+  "@resultVerifiedScore": {
+    "placeholders": {
+      "score": { "type": "int", "format": "decimalPattern" }
+    }
+  },
+  "resultLeaderboard": "Топ-10 за {date}",
+  "@resultLeaderboard": {
+    "placeholders": {
+      "date": { "type": "DateTime", "format": "yMd" }
+    }
+  },
+  "resultLeaderboardLoading": "Загружаем таблицу лидеров…",
+  "resultLeaderboardError": "Не удалось загрузить таблицу лидеров",
+  "resultLeaderboardRetry": "Повторить загрузку",
+  "resultLeaderboardEmpty": "Забегов пока нет",
+  "resultLeaderboardYou": "Твой забег",
+  "resultLeaderboardEscaped": "Выбрался",
+  "resultLeaderboardDied": "Погиб",
   "hudHp": "HP {hp}/{max}",
   "@hudHp": {
     "placeholders": {
@@ -84,7 +171,12 @@
   },
   "eventBump": "Стена.",
   "eventDescend": "Ты спускаешься…",
+  "eventVialHealing": "Флакон лечения: +{hp} HP",
+  "@eventVialHealing": {"placeholders": {"hp": {"type": "int"}}},
+  "eventVialFullHealth": "Флакон потрачен. Здоровье полное.",
+  "eventFinish": "Ты добрался до костра.",
   "toastNotOnStairs": "Здесь нет лестницы",
+  "toastNotAtCampfire": "Встань на клетку с костром, чтобы завершить забег",
   "hudDepth": "Глубина {n}",
   "@hudDepth": {
     "placeholders": {
@@ -99,6 +191,49 @@
       "n": {
         "type": "int"
       }
+    }
+  },
+  "dpadWait": "Ждать",
+  "dpadDescend": "Спуститься",
+  "dpadFinish": "Завершить забег",
+  "finishKeyboardHint": "Enter — завершить забег",
+  "dpadN": "Шаг вверх",
+  "dpadNE": "Шаг вверх и вправо",
+  "dpadE": "Шаг вправо",
+  "dpadSE": "Шаг вниз и вправо",
+  "dpadS": "Шаг вниз",
+  "dpadSW": "Шаг вниз и влево",
+  "dpadW": "Шаг влево",
+  "dpadNW": "Шаг вверх и влево",
+  "graveMessage": "Сообщение на могиле",
+  "graveOpen": "Могила",
+  "graveRequiresOnline": "Могилы доступны в сетевом забеге после подтверждения результата.",
+  "gravePositionUnavailable": "Для этого забега сервер не подтвердил клетку гибели.",
+  "graveMessageLimit": "До 140 символов",
+  "graveMessageInvalid": "Введите от 1 до 140 символов в одну строку.",
+  "gravePublish": "Опубликовать могилу",
+  "gravePublishing": "Публикация…",
+  "gravePublished": "Могила опубликована",
+  "graveLoadFailed": "Не удалось проверить могилу.",
+  "gravePublishFailed": "Не удалось опубликовать могилу. Попробуйте ещё раз.",
+  "graveRead": "Могилы",
+  "graveClose": "Закрыть",
+  "replayOpen": "Смотреть повтор",
+  "replayTitle": "Повтор забега",
+  "replayArchive": "Таблица прошлых дней",
+  "replayChooseDate": "Выбрать дату",
+  "replayPlay": "Воспроизвести",
+  "replayPause": "Пауза",
+  "replayStep": "Шаг",
+  "replayRestart": "С начала",
+  "replayLocked": "Чужой повтор откроется после окончания дня по UTC.",
+  "replayInvalid": "Этот повтор недоступен или его итог не совпал с результатом сервера.",
+  "replayLoadFailed": "Не удалось загрузить повтор.",
+  "replayTurn": "Ход {turn} из {total}",
+  "@replayTurn": {
+    "placeholders": {
+      "turn": {"type": "int"},
+      "total": {"type": "int"}
     }
   }
 }

@@ -13,17 +13,17 @@ abstract final class FloorGenerator {
   static const maxRooms = 10;
   static const _placementAttempts = 300;
 
-  static FloorMap generate(int floorSeed) {
+  static FloorMap generate(int floorSeed, {bool hasCampfire = false}) {
     final rng = Xorshift32(Seeds.stream(floorSeed, RngStream.map));
     while (true) {
-      final map = _attempt(rng);
+      final map = _attempt(rng, hasCampfire ? Tile.campfire : Tile.stairsDown);
       if (map != null) return map;
     }
   }
 
   /// null — не удалось разместить [minRooms] комнат или карта несвязна; следующая попытка
   /// продолжает тот же поток ГПСЧ, поэтому результат всё равно определяется seed.
-  static FloorMap? _attempt(Xorshift32 rng) {
+  static FloorMap? _attempt(Xorshift32 rng, Tile goalTile) {
     final target = rng.range(minRooms, maxRooms);
     final rooms = <Room>[];
     for (var i = 0; i < _placementAttempts && rooms.length < target; i++) {
@@ -49,18 +49,18 @@ abstract final class FloorGenerator {
     final entrance = rooms.first.center;
     final draft = FloorMap(tiles: tiles, rooms: rooms, entrance: entrance, stairs: entrance);
     final dist = Bfs.distances(draft, entrance);
-    var stairs = 0;
+    var goal = 0;
     for (var i = 0; i < dist.length; i++) {
       if (tiles[i] != Tile.wall.index && dist[i] < 0) return null;
       // Строгое «>»: при равных расстояниях берётся меньший индекс — порядок не зависит от платформы.
-      if (dist[i] > dist[stairs]) stairs = i;
+      if (dist[i] > dist[goal]) goal = i;
     }
-    tiles[stairs] = Tile.stairsDown.index;
+    tiles[goal] = goalTile.index;
     return FloorMap(
       tiles: tiles,
       rooms: List.unmodifiable(rooms),
       entrance: entrance,
-      stairs: Pos(stairs % FloorMap.width, stairs ~/ FloorMap.width),
+      stairs: Pos(goal % FloorMap.width, goal ~/ FloorMap.width),
     );
   }
 

@@ -10,7 +10,18 @@ void main() {
     expect(referenceRuns.any((r) => r.record.actions.length >= 1000), isTrue);
   });
 
-  for (final run in referenceRuns) {
+  test('the phase 2 fixture crosses a stair and finishes at the campfire', () {
+    final record = twoFloorReference.record;
+    expect(record.actions.whereType<Descend>(), hasLength(1));
+    expect(record.actions.last, const Finish());
+
+    final run = GameSession.replay(record.daySeed, record.actions);
+    expect(run.state.floorNumber, 2);
+    expect(run.state.floorsCompleted, 2);
+    expect(run.state.map.at(run.state.playerPos), Tile.campfire);
+  });
+
+  for (final run in [...referenceRuns, twoFloorReference]) {
     test('reference run ${run.name}: same state hash on this platform', () {
       final record = run.record;
       final session = GameSession.replay(record.daySeed, record.actions);

@@ -36,5 +36,10 @@ void main() {
     test('${key.debugName} -> $value', () => expect(KeyBindings.actionFor(key), value));
   }
 
+  test('Enter finishes at a campfire while the stairs key stays dedicated to descending', () {
+    expect(KeyBindings.actionFor(LogicalKeyboardKey.enter, tile: Tile.campfire), const Finish());
+    expect(KeyBindings.actionFor(LogicalKeyboardKey.greater, tile: Tile.campfire), const Descend());
+  });
+
   test('unbound key gives null', () => expect(KeyBindings.actionFor(LogicalKeyboardKey.keyX), isNull));
 }

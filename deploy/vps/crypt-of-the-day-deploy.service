@@ -1,0 +1,14 @@
+[Unit]
+Description=Deploy a tested Crypt of the Day release
+Wants=network-online.target
+After=network-online.target k3s.service
+
+[Service]
+Type=oneshot
+StateDirectory=crypt-of-the-day-deploy
+StateDirectoryMode=0700
+ExecStart=/usr/local/lib/crypt-of-the-day/pull-release.sh
+TimeoutStartSec=12min
+PrivateTmp=true
+NoNewPrivileges=true
+UMask=0077

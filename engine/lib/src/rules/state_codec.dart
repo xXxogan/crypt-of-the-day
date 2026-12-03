@@ -5,6 +5,7 @@ import '../entities/monster.dart';
 import '../entities/monster_kind.dart';
 import '../geo/pos.dart';
 import '../map/floor_map.dart';
+import 'run_record.dart';
 import 'run_status.dart';
 
 final class SessionSnapshot {
@@ -23,24 +24,24 @@ final class SessionSnapshot {
     required this.monsters,
     required this.tiles,
     required this.explored,
+    this.vial,
   });
 
   final int daySeed, floorNumber, turn, playerHp, floorsCompleted, rngMonstersState, rngCombatState;
   final RunStatus status;
   final MonsterKind? causeOfDeath;
   final Pos playerPos;
+  final Pos? vial;
   final List<MonsterKind> killed;
   final List<Monster> monsters;
   final Uint8List tiles, explored;
 }
 
-/// Формат версии 1 описан в contracts.md; все числа — u32 little-endian.
+/// Все числа снимка — u32 little-endian.
 abstract final class StateCodec {
-  static const version = 1;
-
   static Uint8List encode(SessionSnapshot s) {
     final cells = FloorMap.width * FloorMap.height;
-    final words = 12 + 1 + s.killed.length + 1 + s.monsters.length * 5;
+    final words = 15 + s.killed.length + s.monsters.length * 5;
     final bytes = Uint8List(words * 4 + 2 * cells);
     final d = ByteData.sublistView(bytes);
     var at = 0;
@@ -50,7 +51,7 @@ abstract final class StateCodec {
       at += 4;
     }
 
-    put(version);
+    put(RunRecord.formatVersion);
     put(s.daySeed);
     put(s.floorNumber);
     put(s.turn);
@@ -62,6 +63,8 @@ abstract final class StateCodec {
     put(s.floorsCompleted);
     put(s.rngMonstersState);
     put(s.rngCombatState);
+    final vial = s.vial;
+    put(vial == null ? 0 : vial.y * FloorMap.width + vial.x + 1);
     put(s.killed.length);
     for (final k in s.killed) {
       put(k.index);
@@ -98,7 +101,7 @@ abstract final class StateCodec {
     }
 
     final v = next();
-    if (v != version) throw FormatException('Unsupported version', v);
+    if (v != RunRecord.formatVersion) throw FormatException('Unsupported version', v);
     final daySeed = next();
     final floorNumber = next();
     final turn = next();
@@ -110,6 +113,11 @@ abstract final class StateCodec {
     final floorsCompleted = next();
     final rngMonsters = next();
     final rngCombat = next();
+    final vialCode = next();
+    if (vialCode > cells || (floorNumber != 1 && vialCode != 0))
+      throw FormatException('Invalid vial position', vialCode);
+    final vialIndex = vialCode - 1;
+    final vial = vialCode == 0 ? null : Pos(vialIndex % FloorMap.width, vialIndex ~/ FloorMap.width);
     // Длины проверяем до выделения списков, чтобы битое число не раздуло память.
     final killedCount = next();
     if (killedCount * 4 > bytes.length - at) throw FormatException('Killed count exceeds data', killedCount);
@@ -139,6 +147,7 @@ abstract final class StateCodec {
       monsters: monsters,
       tiles: Uint8List.fromList(bytes.sublist(at, at + cells)),
       explored: Uint8List.fromList(bytes.sublist(at + cells)),
+      vial: vial,
     );
   }
 }

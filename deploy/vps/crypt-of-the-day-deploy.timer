@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a tested Crypt of the Day release
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=2min
+Unit=crypt-of-the-day-deploy.service
+
+[Install]
+WantedBy=timers.target

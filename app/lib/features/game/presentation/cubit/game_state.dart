@@ -1,6 +1,8 @@
 import 'package:crypt_engine/crypt_engine.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../../../result/data/models/run_summary.dart';
+
 part 'game_state.freezed.dart';
 
 @freezed
@@ -17,4 +19,8 @@ sealed class GameUiState with _$GameUiState {
     @Default(0) int rejections,
     RejectReason? lastRejection,
   }) = GamePlaying;
+
+  const factory GameUiState.finished(RunSummary summary) = GameFinished;
+
+  const factory GameUiState.storageFailed() = GameStorageFailed;
 }

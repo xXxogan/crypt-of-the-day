@@ -8,6 +8,7 @@ import '../entities/monster_kind.dart';
 import '../entities/player.dart';
 import '../fov/fov.dart';
 import '../geo/pos.dart';
+import '../map/bfs.dart';
 import '../map/floor_generator.dart';
 import '../map/floor_map.dart';
 import '../map/tile.dart';
@@ -19,8 +20,8 @@ import 'game_state.dart';
 import 'monster_ai.dart';
 import 'monster_spawner.dart';
 import 'run_status.dart';
-import 'state_codec.dart';
 import 'scoring.dart';
+import 'state_codec.dart';
 
 final class GameSession {
   GameSession._(this._state);
@@ -33,7 +34,9 @@ final class GameSession {
     return GameSession._(
       _SessionState(
         daySeed: daySeed,
+        floorNumber: 1,
         map: map,
+        vial: _vialPosition(map, daySeed, monsters),
         player: Player(map.entrance),
         monsterList: monsters,
         rngMonsters: rngMonsters,
@@ -44,6 +47,28 @@ final class GameSession {
 
   final _SessionState _state;
   final List<GameAction> _log = [];
+
+  static Pos _vialPosition(FloorMap map, int seed, List<Monster> monsters) {
+    final distances = Bfs.distances(map, map.entrance);
+    final goal = map.goal;
+    final midpoint = distances[goal.y * FloorMap.width + goal.x] ~/ 2;
+    final occupied = monsters.map((monster) => monster.pos).toSet();
+    final candidates = <Pos>[];
+    var closest = distances.length;
+    for (var index = 0; index < distances.length; index++) {
+      final distance = distances[index];
+      if (distance <= 0 || map.tiles[index] != Tile.floor.index) continue;
+      final pos = Pos(index % FloorMap.width, index ~/ FloorMap.width);
+      if (occupied.contains(pos)) continue;
+      final difference = (distance - midpoint).abs();
+      if (difference < closest) {
+        closest = difference;
+        candidates.clear();
+      }
+      if (difference == closest) candidates.add(pos);
+    }
+    return candidates[seed % candidates.length];
+  }
 
   GameState get state => _state;
 
@@ -65,6 +90,7 @@ final class GameSession {
       monsters: _state.monsterList,
       tiles: _state.map.tiles,
       explored: _state.explored,
+      vial: _state.vial,
     ),
   );
 
@@ -86,16 +112,24 @@ final class GameSession {
   /// У восстановленной сессии [log] пуст: журнал действий в формат не входит.
   static GameSession deserialize(Uint8List bytes) {
     final snap = StateCodec.decode(bytes);
-    if (snap.floorNumber != 1) throw FormatException('Unsupported floor number', snap.floorNumber);
+    if (snap.floorNumber < 1 || snap.floorNumber > 2) {
+      throw FormatException('Unsupported floor number', snap.floorNumber);
+    }
     if (snap.rngMonstersState == 0 || snap.rngCombatState == 0) {
       throw const FormatException('Zero rng state');
     }
-    final generated = FloorGenerator.generate(Seeds.floor(snap.daySeed, snap.floorNumber));
+    final generated = FloorGenerator.generate(
+      Seeds.floor(snap.daySeed, snap.floorNumber),
+      hasCampfire: snap.floorNumber == 2,
+    );
     for (var i = 0; i < generated.tiles.length; i++) {
       if (generated.tiles[i] != snap.tiles[i]) throw FormatException('Tiles do not match the seed', i);
     }
     final map = generated;
     if (!map.inBounds(snap.playerPos)) throw FormatException('Player is out of bounds', snap.playerPos);
+    if (snap.vial case final vial? when vial == map.entrance || map.at(vial) != Tile.floor) {
+      throw FormatException('Invalid vial position', vial);
+    }
     for (final m in snap.monsters) {
       if (!map.inBounds(m.pos)) throw FormatException('Monster is out of bounds', m.pos);
     }
@@ -106,12 +140,14 @@ final class GameSession {
     final state =
         _SessionState(
             daySeed: snap.daySeed,
+            floorNumber: snap.floorNumber,
             map: map,
             player: player,
             monsterList: snap.monsters,
             rngMonsters: Xorshift32(snap.rngMonstersState),
             rngCombat: Xorshift32(snap.rngCombatState),
             explored: snap.explored,
+            vial: snap.vial,
           )
           ..turn = snap.turn
           ..status = snap.status
@@ -133,6 +169,12 @@ final class GameSession {
         } else if (_state.map.isWalkable(target)) {
           _state.player.pos = target;
           events = [PlayerMoved(target)];
+          if (_state.vial == target) {
+            final before = _state.player.hp;
+            _state.player.hp = (before + 6).clamp(0, Player.maxHp);
+            _state.vial = null;
+            events.add(VialPickedUp(_state.player.hp - before));
+          }
         } else {
           events = const [PlayerBumpedWall()];
         }
@@ -142,15 +184,38 @@ final class GameSession {
         if (_state.map.at(_state.player.pos) != Tile.stairsDown) {
           return const Rejected(RejectReason.notOnStairs);
         }
-        _state.status = RunStatus.escaped;
-        _state.floorsCompleted = 1;
+        _enterSecondFloor();
         events = const [PlayerDescended()];
+      case Finish():
+        if (_state.map.at(_state.player.pos) != Tile.campfire) {
+          return const Rejected(RejectReason.notAtCampfire);
+        }
+        _state.status = RunStatus.escaped;
+        _state.floorsCompleted += 1;
+        events = const [PlayerFinished()];
     }
     _state.updateVision();
-    final all = [...events, if (_state.status == RunStatus.playing) ..._monstersAct()];
+    final all = [...events, if (_state.status == RunStatus.playing && action is! Descend) ..._monstersAct()];
     _state.turn += 1;
     _log.add(action);
     return Accepted(all);
+  }
+
+  void _enterSecondFloor() {
+    const floorNumber = 2;
+    final floorSeed = Seeds.floor(_state.daySeed, floorNumber);
+    final map = FloorGenerator.generate(floorSeed, hasCampfire: true);
+    final rngMonsters = Xorshift32(Seeds.stream(floorSeed, RngStream.monsters));
+    _state
+      ..map = map
+      ..vial = null
+      ..floorNumber = floorNumber
+      ..floorsCompleted += 1
+      ..monsterList = MonsterSpawner.spawn(map, rngMonsters)
+      ..rngMonsters = rngMonsters
+      ..rngCombat = Xorshift32(Seeds.stream(floorSeed, RngStream.combat));
+    _state.player.pos = map.entrance;
+    _state.explored.fillRange(0, _state.explored.length, 0);
   }
 
   List<GameEvent> _playerAttacks(Monster victim) {
@@ -200,12 +265,14 @@ final class GameSession {
 final class _SessionState implements GameState {
   _SessionState({
     required this.daySeed,
+    required this.floorNumber,
     required this.map,
     required this.player,
     required this.monsterList,
     required this.rngMonsters,
     required this.rngCombat,
     Uint8List? explored,
+    this.vial,
   }) : visible = Uint8List(FloorMap.width * FloorMap.height),
        explored = explored ?? Uint8List(FloorMap.width * FloorMap.height) {
     updateVision();
@@ -214,17 +281,19 @@ final class _SessionState implements GameState {
   @override
   final int daySeed;
   @override
-  final FloorMap map;
+  FloorMap map;
   final Player player;
+  @override
+  Pos? vial;
   @override
   final Uint8List visible;
   @override
   final Uint8List explored;
 
   /// Всегда по возрастанию id: в этом порядке монстры ходят.
-  final List<Monster> monsterList;
-  final Xorshift32 rngMonsters;
-  final Xorshift32 rngCombat;
+  List<Monster> monsterList;
+  Xorshift32 rngMonsters;
+  Xorshift32 rngCombat;
   final List<MonsterKind> killedKinds = [];
   MonsterKind? deathCause;
 
@@ -244,7 +313,7 @@ final class _SessionState implements GameState {
   }
 
   @override
-  int get floorNumber => 1;
+  int floorNumber;
   @override
   MonsterKind? get causeOfDeath => deathCause;
   @override
