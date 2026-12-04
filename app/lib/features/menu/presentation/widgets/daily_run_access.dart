@@ -8,6 +8,7 @@ import '../../../../app/router/app_router.dart';
 import '../../../../core/network/daily_api.dart';
 import '../../../../core/network/local_attempts.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../account/presentation/registration_page.dart';
 import '../../../result/presentation/pages/replay_archive_page.dart';
 import '../../../result/presentation/pages/replay_page.dart';
 import '../../../result/presentation/widgets/grave_publication.dart';
@@ -45,6 +46,7 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
   List<DateTime> _previousDates = const [];
   final _previousResults = <DateTime, VerifiedRun>{};
   Timer? _dayRefreshTimer;
+  late final _registrationPolicy = widget.api.registrationPolicy();
 
   @override
   void initState() {
@@ -209,6 +211,18 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
     _password.clear();
   });
 
+  Future<void> _register(RegistrationPolicy policy) async {
+    final email = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => RegistrationPage(api: widget.api, policy: policy),
+      ),
+    );
+    if (mounted && email != null) {
+      _name.text = email;
+      _password.clear();
+    }
+  }
+
   Widget _graveButton(DateTime date, VerifiedRun run) => OutlinedButton(
     onPressed: _busy ? null : () => GravePublication.open(context, widget.api, date, run),
     child: Text(context.l10n.graveOpen),
@@ -303,6 +317,17 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
             ),
             const SizedBox(height: 16),
             FilledButton(onPressed: _busy ? null : _login, child: Text(l10n.authLogin)),
+            FutureBuilder<RegistrationPolicy?>(
+              future: _registrationPolicy,
+              builder: (context, snapshot) => switch (snapshot.data) {
+                final policy? => TextButton(
+                  key: const ValueKey('registration-open'),
+                  onPressed: _busy ? null : () => _register(policy),
+                  child: Text(l10n.registrationTitle),
+                ),
+                _ => const SizedBox.shrink(),
+              },
+            ),
           ],
           if (_busy || problem != null) ...[
             const SizedBox(height: 8),

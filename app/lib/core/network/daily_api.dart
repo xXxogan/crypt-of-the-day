@@ -45,6 +45,60 @@ final class DailyApi implements DayRepository {
     _access = null;
   }
 
+  Future<RegistrationPolicy?> registrationPolicy() async {
+    final payload = await _request('/api/auth/policy');
+    if (payload case {'registration_enabled': false}) return null;
+    if (payload case {
+      'registration_enabled': true,
+      'policy': {'version': final String version, 'url': final String url},
+    }) {
+      final uri = Uri.tryParse(url);
+      if (version.isNotEmpty && uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) {
+        return RegistrationPolicy(version, uri);
+      }
+    }
+    throw const DailyApiError();
+  }
+
+  Future<RegistrationChallenge> startRegistration(
+    String email,
+    String password,
+    String policyVersion, {
+    required bool consent,
+  }) => _requestRegistrationChallenge('/api/auth/register/start', {
+    'email': email,
+    'password': password,
+    'consent': consent,
+    'policy_version': policyVersion,
+  });
+
+  Future<RegistrationChallenge> resendRegistration(String challengeId) =>
+      _requestRegistrationChallenge('/api/auth/register/resend', {'challenge_id': challengeId});
+
+  Future<void> confirmRegistration(String challengeId, String code) async {
+    await _request(
+      '/api/auth/register/confirm',
+      body: {'challenge_id': challengeId, 'code': code},
+      successCodes: const {204},
+      sessionHeader: true,
+    );
+  }
+
+  Future<RegistrationChallenge> _requestRegistrationChallenge(String path, Map<String, Object> body) async {
+    final payload = await _request(path, body: body, successCodes: const {202}, sessionHeader: true);
+    if (payload
+        case {
+          'challenge_id': final String id,
+          'expires_in': final int expiresIn,
+          'resend_after': final int resendAfter,
+          'delivery': final String delivery,
+        }
+        when id.isNotEmpty && expiresIn > 0 && resendAfter >= 0 && (delivery == 'accepted' || delivery == 'retry')) {
+      return RegistrationChallenge(id, resendAfter, delivery == 'accepted');
+    }
+    throw const DailyApiError();
+  }
+
   Future<T> _changeSession<T>(Future<T> Function() exchange) async {
     try {
       return await _session.changeSession(exchange);
@@ -164,10 +218,11 @@ final class DailyApi implements DayRepository {
   Future<Map<String, dynamic>> _request(
     String path, {
     Map<String, String>? query,
-    Map<String, String>? body,
+    Map<String, Object>? body,
     Set<int> successCodes = const {200},
     String? accessToken,
     bool auth = false,
+    bool sessionHeader = false,
   }) async {
     try {
       final base = Uri.tryParse(_baseUrl);
@@ -180,7 +235,7 @@ final class DailyApi implements DayRepository {
       final headers = {
         if (body != null) 'content-type': 'application/json',
         if (accessToken != null) 'authorization': 'Bearer $accessToken',
-        if (auth) 'x-crypt-session': '1',
+        if (auth || sessionHeader) 'x-crypt-session': '1',
       };
       final response =
           await (body == null
@@ -198,7 +253,11 @@ final class DailyApi implements DayRepository {
         } on FormatException {
           // The HTTP status still identifies the failure.
         }
-        throw DailyApiError(status: response.statusCode, code: code);
+        throw DailyApiError(
+          status: response.statusCode,
+          code: code,
+          retryAfter: int.tryParse(response.headers['retry-after'] ?? ''),
+        );
       }
     } on FormatException {
       throw const DailyApiError();
@@ -358,10 +417,26 @@ final class DailyApi implements DayRepository {
 }
 
 final class DailyApiError implements Exception {
-  const DailyApiError({this.status, this.code = ''});
+  const DailyApiError({this.status, this.code = '', this.retryAfter});
 
   final int? status;
   final String code;
+  final int? retryAfter;
+}
+
+final class RegistrationPolicy {
+  const RegistrationPolicy(this.version, this.url);
+
+  final String version;
+  final Uri url;
+}
+
+final class RegistrationChallenge {
+  const RegistrationChallenge(this.id, this.resendAfter, this.delivered);
+
+  final String id;
+  final int resendAfter;
+  final bool delivered;
 }
 
 final class _Access {

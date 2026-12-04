@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypt_engine/crypt_engine.dart';
 import 'package:crypt_engine/reference_runs.dart';
 import 'package:crypt_of_the_day/core/network/daily_api.dart';
+import 'package:crypt_of_the_day/core/network/session_transport.dart';
 import 'package:crypt_of_the_day/features/menu/data/repositories/day_error.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +21,48 @@ const _entry = <String, Object>{
 };
 
 void main() {
+  test('uses the ordinary HTTP client for registration without starting a session', () async {
+    const challenge = 'c0d0bb10-116b-439a-b021-d551c2ed5bfd';
+    final requests = <http.Request>[];
+    final api = DailyApi(
+      _url,
+      MockClient((request) async {
+        requests.add(request);
+        return switch (request.url.path) {
+          '/api/auth/policy' => http.Response(
+            '{"registration_enabled":true,"policy":{"version":"test-1","url":"https://example.test/privacy"}}',
+            200,
+          ),
+          '/api/auth/register/start' || '/api/auth/register/resend' => http.Response(
+            jsonEncode({'challenge_id': challenge, 'expires_in': 900, 'resend_after': 60, 'delivery': 'accepted'}),
+            202,
+          ),
+          '/api/auth/register/confirm' => http.Response('', 204),
+          _ => throw StateError('Unexpected URL ${request.url}'),
+        };
+      }),
+      session: MemorySessionTransport(MockClient((_) async => fail('Registration used the cookie transport'))),
+    );
+    addTearDown(api.close);
+
+    final policy = await api.registrationPolicy();
+    expect(policy?.version, 'test-1');
+    expect(policy?.url, Uri.parse('https://example.test/privacy'));
+    final started = await api.startRegistration('user@example.test', 'some password', policy!.version, consent: true);
+    final resend = await api.resendRegistration(started.id);
+    await api.confirmRegistration(resend.id, '004237');
+
+    expect(requests.skip(1).map((request) => request.headers['x-crypt-session']), ['1', '1', '1']);
+    expect(jsonDecode(requests[1].body), {
+      'email': 'user@example.test',
+      'password': 'some password',
+      'consent': true,
+      'policy_version': 'test-1',
+    });
+    expect(jsonDecode(requests[3].body), {'challenge_id': challenge, 'code': '004237'});
+    expect(api.accountId, isNull);
+  });
+
   test('accepts a day, attempt and replay in the current format', () async {
     final date = DateTime.utc(2026, 11, 23);
     final api = DailyApi(

@@ -48,6 +48,7 @@ dependencies:
   talker: ^5.2.0
   talker_bloc_logger: ^5.2.0
   talker_flutter: ^5.2.0
+  url_launcher: ^6.3.2
   web: ^1.1.2
 
   # The following adds the Cupertino Icons font to your application.

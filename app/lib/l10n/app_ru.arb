@@ -239,5 +239,32 @@
       "turn": {"type": "int"},
       "total": {"type": "int"}
     }
+  },
+  "registrationTitle": "Регистрация",
+  "registrationEmail": "Электронная почта",
+  "registrationConsent": "Согласен на обработку персональных данных",
+  "registrationPolicy": "Политика обработки персональных данных",
+  "registrationSend": "Отправить код",
+  "registrationCode": "Код из письма",
+  "registrationCodeHint": "Введи шестизначный код из письма.",
+  "registrationConfirm": "Подтвердить почту",
+  "registrationResend": "Отправить код повторно",
+  "registrationResendIn": "Повтор через {seconds} сек.",
+  "registrationConsentRequired": "Подтверди согласие на обработку персональных данных.",
+  "registrationPolicyChanged": "Политика обновилась. Прочитай новую редакцию и подтверди согласие.",
+  "registrationEmailInvalid": "Проверь адрес электронной почты.",
+  "registrationPasswordInvalid": "Введи пароль длиной от 8 до 1024 символов.",
+  "registrationCodeInvalid": "Проверь шестизначный код.",
+  "registrationCodeExpired": "Срок действия кода истёк. Запроси новый.",
+  "registrationCodeExhausted": "Слишком много неверных кодов. Запроси новый.",
+  "registrationUnavailable": "Регистрация временно недоступна.",
+  "registrationDeliveryRetry": "Почтовый сервер не принял письмо. Попробуй отправить код повторно.",
+  "registrationRateLimited": "Слишком много запросов. Попробуй позже.",
+  "@registrationResendIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
   }
 }
