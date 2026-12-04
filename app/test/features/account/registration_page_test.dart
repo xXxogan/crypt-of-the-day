@@ -94,9 +94,11 @@ void main() {
     expect(find.text('Accept the personal data policy to register.'), findsOneWidget);
 
     await _tap(tester, 'consent');
+    await tester.enterText(_field('nickname'), 'Искра');
     await _tap(tester, 'send');
     expect(jsonDecode(requests.single.body), {
       'email': 'Player@example.test',
+      'nickname': 'Искра',
       'password': 'example-password',
       'consent': true,
       'policy_version': 'test-1',
@@ -119,9 +121,8 @@ void main() {
       MockClient((request) async {
         requests.add(request);
         return switch (request.url.path) {
-          '/api/auth/register/start' => ++starts == 1
-              ? http.Response('{"error":"temporarily_unavailable"}', 503)
-              : _challenge(delivery: 'retry'),
+          '/api/auth/register/start' =>
+            ++starts == 1 ? http.Response('{"error":"temporarily_unavailable"}', 503) : _challenge(delivery: 'retry'),
           '/api/auth/register/resend' => _challenge(),
           _ => throw StateError('Unexpected URL ${request.url}'),
         };

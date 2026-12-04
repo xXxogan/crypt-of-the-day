@@ -65,11 +65,13 @@ final class DailyApi implements DayRepository {
     String password,
     String policyVersion, {
     required bool consent,
+    String nickname = '',
   }) => _requestRegistrationChallenge('/api/auth/register/start', {
     'email': email,
     'password': password,
     'consent': consent,
     'policy_version': policyVersion,
+    if (nickname.trim().isNotEmpty) 'nickname': nickname.trim(),
   });
 
   Future<RegistrationChallenge> resendRegistration(String challengeId) =>

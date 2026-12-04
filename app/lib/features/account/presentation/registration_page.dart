@@ -20,6 +20,7 @@ class RegistrationPage extends StatefulWidget {
 
 class _RegistrationPageState extends State<RegistrationPage> {
   final _email = TextEditingController();
+  final _nickname = TextEditingController();
   final _password = TextEditingController();
   final _code = TextEditingController();
   late RegistrationPolicy _policy = widget.policy;
@@ -34,6 +35,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
   void dispose() {
     _timer?.cancel();
     _email.dispose();
+    _nickname.dispose();
     _password.dispose();
     _code.dispose();
     super.dispose();
@@ -80,6 +82,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
         _password.text,
         _policy.version,
         consent: _consent,
+        nickname: _nickname.text,
       );
       if (!mounted) return;
       _password.clear();
@@ -146,6 +149,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
       'consent_required' => l10n.registrationConsentRequired,
       'policy_changed' => l10n.registrationPolicyChanged,
       'invalid_email' => l10n.registrationEmailInvalid,
+      'invalid_nickname' => l10n.registrationNicknameInvalid,
       'invalid_password' => l10n.registrationPasswordInvalid,
       'invalid_code' => l10n.registrationCodeInvalid,
       'challenge_expired' => l10n.registrationCodeExpired,
@@ -176,6 +180,13 @@ class _RegistrationPageState extends State<RegistrationPage> {
                           keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.email],
                           decoration: InputDecoration(labelText: l10n.registrationEmail),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const ValueKey('registration-nickname'),
+                          controller: _nickname,
+                          enabled: !_busy,
+                          decoration: InputDecoration(labelText: l10n.registrationNickname),
                         ),
                         const SizedBox(height: 12),
                         TextField(

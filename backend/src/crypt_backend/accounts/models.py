@@ -43,6 +43,7 @@ class LoginThrottle(models.Model):
 
 class VerifiedEmail(models.Model):
     email = models.EmailField(unique=True)
+    nickname = models.CharField(max_length=32, blank=True, default="")
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     policy_version = models.CharField(max_length=100)
     consent_at = models.DateTimeField()
@@ -52,6 +53,7 @@ class VerifiedEmail(models.Model):
 class RegistrationChallenge(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     email = models.EmailField(unique=True)
+    nickname = models.CharField(max_length=32, blank=True, default="")
     password_hash = models.CharField(max_length=128)
     policy_version = models.CharField(max_length=100)
     consent_at = models.DateTimeField()

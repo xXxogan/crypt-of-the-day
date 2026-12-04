@@ -22,7 +22,7 @@
   "menuStart": "Начать забег",
   "menuError": "Не удалось получить подземелье дня",
   "menuRetry": "Повторить",
-  "authUsername": "Имя пользователя",
+  "authUsername": "Электронная почта",
   "authPassword": "Пароль",
   "authLogin": "Войти",
   "authLogout": "Выйти",
@@ -241,6 +241,8 @@
     }
   },
   "registrationTitle": "Регистрация",
+  "registrationNickname": "Никнейм (необязательно)",
+  "registrationNicknameInvalid": "Введи никнейм длиной до 32 символов в одну строку.",
   "registrationEmail": "Электронная почта",
   "registrationConsent": "Согласен на обработку персональных данных",
   "registrationPolicy": "Политика обработки персональных данных",

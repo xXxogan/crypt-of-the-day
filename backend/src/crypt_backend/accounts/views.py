@@ -83,7 +83,11 @@ def registration_policy(request):
 @_auth_post
 def register_start(request):
     try:
-        body = _read_json(request, {"email", "password", "consent", "policy_version"})
+        body = _read_json(
+            request,
+            {"email", "password", "consent", "policy_version"},
+            optional={"nickname"},
+        )
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
     return _registration_response(
@@ -93,6 +97,7 @@ def register_start(request):
         body["consent"],
         body["policy_version"],
         request.META.get("REMOTE_ADDR", ""),
+        nickname=body.get("nickname", ""),
     )
 
 
@@ -130,9 +135,9 @@ def _challenge_id(raw):
     return value
 
 
-def _registration_response(operation, *args):
+def _registration_response(operation, *args, **kwargs):
     try:
-        result = operation(*args)
+        result = operation(*args, **kwargs)
     except CodeError as error:
         result = error
     if isinstance(result, CodeError):
@@ -181,14 +186,14 @@ def logout(request):
     return response
 
 
-def _read_json(request, keys):
+def _read_json(request, keys, *, optional=frozenset()):
     if request.content_type != "application/json":
         raise ValueError
     raw = request.read(MAX_BODY_BYTES + 1)
     if len(raw) > MAX_BODY_BYTES:
         raise ValueError
     body = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
-    if not isinstance(body, dict) or body.keys() != keys:
+    if not isinstance(body, dict) or not keys <= body.keys() <= keys | optional:
         raise ValueError
     return body
 

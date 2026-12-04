@@ -85,7 +85,7 @@ def _reply(challenge, code):
     }
 
 
-def start(email, password, consent, version, source):
+def start(email, password, consent, version, source, *, nickname=""):
     _check_enabled()
     if consent is not True:
         raise codes.CodeError("consent_required", 400)
@@ -93,6 +93,17 @@ def start(email, password, consent, version, source):
     email = canonical_email(email)
     if email is None:
         raise codes.CodeError("invalid_email", 400)
+    if not isinstance(nickname, str):
+        raise codes.CodeError("invalid_nickname", 400)
+    nickname = nickname.strip()
+    if len(nickname) > 32 or any(
+        ord(char) < 32 or 127 <= ord(char) <= 159 for char in nickname
+    ):
+        raise codes.CodeError("invalid_nickname", 400)
+    try:
+        nickname.encode("utf-8")
+    except UnicodeError:
+        raise codes.CodeError("invalid_nickname", 400) from None
     if not isinstance(password, str) or not 8 <= len(password) <= 1024:
         raise codes.CodeError("invalid_password", 400)
     try:
@@ -111,6 +122,7 @@ def start(email, password, consent, version, source):
             challenge = RegistrationChallenge.objects.create(
                 id=challenge_id,
                 email=email,
+                nickname=nickname,
                 password_hash=password_hash,
                 policy_version=version,
                 consent_at=now,
@@ -183,6 +195,7 @@ def confirm(challenge_id, code):
         )
         VerifiedEmail.objects.create(
             email=challenge.email,
+            nickname=challenge.nickname,
             user=user,
             policy_version=challenge.policy_version,
             consent_at=challenge.consent_at,

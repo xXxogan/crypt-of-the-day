@@ -87,7 +87,7 @@ class RegistrationTests(TestCase):
 
     def test_code_with_leading_zero_activates_once(self):
         with patch("crypt_backend.accounts.codes.randbelow", return_value=4237):
-            started = begin(self.client)
+            started = begin(self.client, nickname="  Искра  ")
         self.assertEqual(started.status_code, 202)
         self.assertEqual(started["Cache-Control"], "no-store")
         self.assertFalse(started.cookies)
@@ -113,12 +113,25 @@ class RegistrationTests(TestCase):
         )
         self.assertEqual(login.status_code, 200)
         account = get_user_model().objects.get()
+        self.assertEqual(VerifiedEmail.objects.get(user=account).nickname, "Искра")
+        nickname = post(
+            self.client, "login", {"username": "Искра", "password": PASSWORD}
+        )
+        self.assertEqual(nickname.status_code, 401)
         self.assertEqual(login.json()["account_id"], str(account.pk))
         self.assertIn("crypt_refresh", login.cookies)
         opaque = post(
             self.client, "login", {"username": account.username, "password": PASSWORD}
         )
         self.assertEqual(opaque.status_code, 401)
+
+    def test_invalid_nickname_does_not_send_mail(self):
+        for nickname in (False, "x" * 33, "first\nsecond", "\ud800"):
+            with self.subTest(nickname=nickname):
+                response = begin(self.client, nickname=nickname)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {"error": "invalid_nickname"})
+        self.assertFalse(mail.outbox)
 
     def test_resend_invalidates_code_and_wrong_code_limits_persist(self):
         now = timezone.now()
