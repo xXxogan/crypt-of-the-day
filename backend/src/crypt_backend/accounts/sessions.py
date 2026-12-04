@@ -10,6 +10,7 @@ from uuid import UUID
 
 import jwt
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -97,6 +98,12 @@ def authenticate_request(request):
 
 @transaction.atomic
 def start_session(user):
+    if (
+        not get_user_model()
+        .objects.filter(pk=user.pk, password=user.password, is_active=True)
+        .exists()
+    ):
+        return None
     session = AuthSession.objects.create(
         user=user, expires_at=timezone.now() + SESSION_TTL
     )

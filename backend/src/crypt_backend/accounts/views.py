@@ -1,17 +1,18 @@
 import json
+import re
 from functools import wraps
 from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
-from django.contrib.auth import authenticate
 from django.db import OperationalError
 from django.http import HttpResponse, JsonResponse, UnreadablePostError
 from django.utils import timezone
 
 from ..cors import local_cors
-from . import sessions
+from . import registration, sessions
+from .codes import CodeError
 
 COOKIE_NAME = "crypt_refresh"
 COOKIE_PATH = "/api/auth"
@@ -43,8 +44,12 @@ def login(request):
         username, password = body["username"], body["password"]
         if not isinstance(username, str) or not isinstance(password, str):
             raise ValueError
-        if not 0 < len(username) <= 150 or not 0 < len(password) <= 1_024:
+        if not 0 < len(username) <= 254 or not 0 < len(password) <= 1_024:
             raise ValueError
+        if len(username) > 150 and registration.canonical_email(username) is None:
+            raise ValueError
+        username.encode("utf-8")
+        password.encode("utf-8")
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
 
@@ -54,10 +59,90 @@ def login(request):
         response = _error("login_rate_limited", 429)
         response["Retry-After"] = str(int(sessions.LOGIN_WINDOW.total_seconds()))
         return response
-    user = authenticate(request=request, username=username, password=password)
+    user = registration.password_user(username, password)
     if user is None:
         return _error("invalid_credentials", 401)
-    return _with_access(request, sessions.start_session(user))
+    grant = sessions.start_session(user)
+    if grant is None:
+        return _error("invalid_credentials", 401)
+    return _with_access(request, grant)
+
+
+@local_cors("GET")
+def registration_policy(request):
+    response = JsonResponse(
+        {
+            "registration_enabled": registration.enabled(),
+            "policy": registration.published_policy(),
+        }
+    )
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@_auth_post
+def register_start(request):
+    try:
+        body = _read_json(request, {"email", "password", "consent", "policy_version"})
+    except ValueError, RecursionError, UnreadablePostError:
+        return _error("bad_payload", 400)
+    return _registration_response(
+        registration.start,
+        body["email"],
+        body["password"],
+        body["consent"],
+        body["policy_version"],
+        request.META.get("REMOTE_ADDR", ""),
+    )
+
+
+@_auth_post
+def register_resend(request):
+    try:
+        body = _read_json(request, {"challenge_id"})
+        challenge = _challenge_id(body["challenge_id"])
+    except ValueError, RecursionError, UnreadablePostError:
+        return _error("bad_payload", 400)
+    return _registration_response(
+        registration.resend, challenge, request.META.get("REMOTE_ADDR", "")
+    )
+
+
+@_auth_post
+def register_confirm(request):
+    try:
+        body = _read_json(request, {"challenge_id", "code"})
+        challenge = _challenge_id(body["challenge_id"])
+        code = body["code"]
+        if not isinstance(code, str) or re.fullmatch(r"[0-9]{6}", code) is None:
+            raise ValueError
+    except ValueError, RecursionError, UnreadablePostError:
+        return _error("bad_payload", 400)
+    return _registration_response(registration.confirm, challenge, code)
+
+
+def _challenge_id(raw):
+    if not isinstance(raw, str):
+        raise ValueError
+    value = UUID(raw)
+    if str(value) != raw or value.version != 4:
+        raise ValueError
+    return value
+
+
+def _registration_response(operation, *args):
+    try:
+        result = operation(*args)
+    except CodeError as error:
+        result = error
+    if isinstance(result, CodeError):
+        response = _error(result.code, result.status)
+        if result.retry_after is not None:
+            response["Retry-After"] = str(result.retry_after)
+        return response
+    if result is None:
+        return HttpResponse(status=204)
+    return JsonResponse(result, status=202)
 
 
 @_auth_post
