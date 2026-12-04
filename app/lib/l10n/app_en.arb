@@ -11,6 +11,7 @@
   "authPassword": "Password",
   "authLogin": "Sign in",
   "authLogout": "Sign out",
+  "menuLanguage": "Language",
   "passwordChangeTitle": "Change password",
   "passwordChangeNew": "New password",
   "passwordChangeSendHint": "Send a code to your verified email address.",

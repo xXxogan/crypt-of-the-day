@@ -9,6 +9,7 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../core/network/daily_api.dart';
 import '../../../../core/network/local_attempts.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../../l10n/locale_preference.dart';
 import '../../data/models/day_seed.dart';
 import '../cubit/menu_cubit.dart';
 import '../cubit/menu_state.dart';
@@ -32,6 +33,7 @@ class _MenuPageState extends State<MenuPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final language = LocalePreferenceScope.maybeOf(context);
     return BlocProvider(
       create: (_) => getIt<MenuCubit>()..load(),
       child: Scaffold(
@@ -69,6 +71,20 @@ class _MenuPageState extends State<MenuPage> {
                       constraints: const BoxConstraints(minHeight: 128),
                       child: BlocBuilder<MenuCubit, MenuState>(builder: _buildDay),
                     ),
+                    if (language != null) ...[
+                      const SizedBox(height: 24),
+                      Semantics(
+                        label: l10n.menuLanguage,
+                        child: SegmentedButton<Locale>(
+                          segments: const [
+                            ButtonSegment(value: Locale('ru'), label: Text('Русский')),
+                            ButtonSegment(value: Locale('en'), label: Text('English')),
+                          ],
+                          selected: {Localizations.localeOf(context)},
+                          onSelectionChanged: (selection) => language.select(selection.single),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

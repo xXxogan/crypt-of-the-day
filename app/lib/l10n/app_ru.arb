@@ -26,6 +26,7 @@
   "authPassword": "Пароль",
   "authLogin": "Войти",
   "authLogout": "Выйти",
+  "menuLanguage": "Язык",
   "passwordChangeTitle": "Сменить пароль",
   "passwordChangeNew": "Новый пароль",
   "passwordChangeSendHint": "Отправь код на подтверждённую почту.",
