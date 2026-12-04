@@ -8,6 +8,7 @@ import '../../../../app/router/app_router.dart';
 import '../../../../core/network/daily_api.dart';
 import '../../../../core/network/local_attempts.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../account/presentation/password_change_page.dart';
 import '../../../account/presentation/registration_page.dart';
 import '../../../result/presentation/pages/replay_archive_page.dart';
 import '../../../result/presentation/pages/replay_page.dart';
@@ -47,6 +48,7 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
   final _previousResults = <DateTime, VerifiedRun>{};
   Timer? _dayRefreshTimer;
   late final _registrationPolicy = widget.api.registrationPolicy();
+  Future<AccountDetails?>? _accountDetails;
 
   @override
   void initState() {
@@ -104,9 +106,18 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
     final previous = await widget.local.previousDates(owner, widget.day.date);
     if (mounted && widget.api.accountId == owner) {
       if (_dataOwner != owner) _previousResults.clear();
+      _accountDetails = _readAccountDetails();
       _dataOwner = owner;
       _attempt = attempt;
       _previousDates = previous;
+    }
+  }
+
+  Future<AccountDetails?> _readAccountDetails() async {
+    try {
+      return await widget.api.accountDetails();
+    } on DailyApiError {
+      return null;
     }
   }
 
@@ -202,14 +213,31 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
 
   Future<void> _logout() => _perform(() async {
     await widget.api.logout();
-    if (!mounted) return;
+    if (mounted) _resetAccountMenu();
+  });
+
+  void _resetAccountMenu() {
     _dataOwner = null;
+    _accountDetails = null;
     _attempt = null;
     _previousDates = const [];
     _previousResults.clear();
     _name.clear();
     _password.clear();
-  });
+  }
+
+  Future<void> _changePassword(AccountDetails details) async {
+    final result = await Navigator.of(context).push<PasswordChangeResult>(
+      MaterialPageRoute(
+        builder: (_) => PasswordChangePage(api: widget.api, emailHint: details.emailHint),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(_resetAccountMenu);
+    if (result == PasswordChangeResult.changed) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.passwordChangeSignIn)));
+    }
+  }
 
   Future<void> _register(RegistrationPolicy policy) async {
     final email = await Navigator.of(context).push<String>(
@@ -287,6 +315,21 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
                             .push<void>(MaterialPageRoute(builder: (_) => ReplayArchivePage(api: widget.api))),
               child: Text(l10n.replayArchive),
             ),
+            if (ownsMenuData)
+              FutureBuilder<AccountDetails?>(
+                key: ValueKey(account),
+                future: _accountDetails,
+                builder: (context, snapshot) {
+                  final details = snapshot.data;
+                  if (details == null || !details.emailVerified || !details.passwordChangeEnabled) {
+                    return const SizedBox.shrink();
+                  }
+                  return TextButton(
+                    onPressed: _busy ? null : () => _changePassword(details),
+                    child: Text(l10n.passwordChangeTitle),
+                  );
+                },
+              ),
             TextButton(onPressed: _busy ? null : _logout, child: Text(l10n.authLogout)),
           ] else if (!_busy && _sessionUnavailable)
             FilledButton(onPressed: () => _perform(_restore), child: Text(l10n.menuRetry))

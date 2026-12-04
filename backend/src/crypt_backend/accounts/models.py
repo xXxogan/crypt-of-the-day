@@ -73,3 +73,12 @@ class EmailCodeSend(models.Model):
             models.Index(fields=["recipient_digest", "purpose", "sent_at"]),
             models.Index(fields=["source_digest", "sent_at"]),
         ]
+
+
+class PasswordChangeChallenge(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    email = models.EmailField()
+    digest = models.CharField(max_length=64)
+    sent_at = models.DateTimeField(db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)

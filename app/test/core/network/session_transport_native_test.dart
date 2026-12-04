@@ -137,6 +137,44 @@ void main() {
     expect(authorizedRequests, 3);
   });
 
+  test('drops the stored refresh cookie only after a successful password change', () async {
+    var changed = false;
+    DailyApi open() {
+      final transport = createSessionTransport(
+        _baseUrl,
+        client: MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/auth/login':
+              return _session(_firstToken);
+            case '/api/auth/password/confirm':
+              expect(request.headers['authorization'], 'Bearer access');
+              expect(request.headers['x-crypt-session'], '1');
+              expect(request.headers['cookie'], 'crypt_refresh=$_firstToken');
+              expect(request.followRedirects, isFalse);
+              return changed ? http.Response('', 204) : http.Response('{"error":"invalid_code"}', 400);
+            case '/api/auth/refresh':
+              expect(request.headers['cookie'], isNull);
+              return http.Response('{"error":"session_expired"}', 401);
+            default:
+              fail('Unexpected auth request');
+          }
+        }),
+      );
+      final api = DailyApi(_baseUrl, MockClient((_) async => fail('Unexpected API request')), session: transport);
+      addTearDown(api.close);
+      return api;
+    }
+
+    final api = open();
+    await api.login('player@example.test', 'password');
+    await expectLater(api.confirmPasswordChange('challenge', '000000', 'new-password'), throwsA(isA<DailyApiError>()));
+    expect(api.accountId, '1');
+    changed = true;
+    await api.confirmPasswordChange('challenge', '004237', 'new-password');
+    expect(api.accountId, isNull);
+    expect(await open().restoreSession(), isNull);
+  });
+
   test('retains the original refresh cookie when a rotated cookie has a Domain attribute', () async {
     final native = createSessionTransport(
       _baseUrl,

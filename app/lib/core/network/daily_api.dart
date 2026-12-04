@@ -45,6 +45,40 @@ final class DailyApi implements DayRepository {
     _access = null;
   }
 
+  Future<AccountDetails> accountDetails() async {
+    final payload = await _authorized('/api/auth/account');
+    if (payload case {
+      'email_verified': final bool verified,
+      'email_hint': final String? hint,
+      'password_change_enabled': final bool passwordChangeEnabled,
+    }) {
+      return AccountDetails(verified, hint, passwordChangeEnabled);
+    }
+    throw const DailyApiError();
+  }
+
+  Future<RegistrationChallenge> startPasswordChange() async => _readEmailChallenge(
+    await _authorized('/api/auth/password/start', body: const {}, sessionHeader: true, successCodes: const {202}),
+  );
+
+  Future<RegistrationChallenge> resendPasswordChange(String challengeId) async => _readEmailChallenge(
+    await _authorized(
+      '/api/auth/password/resend',
+      body: {'challenge_id': challengeId},
+      sessionHeader: true,
+      successCodes: const {202},
+    ),
+  );
+
+  Future<void> confirmPasswordChange(String challengeId, String code, String newPassword) async {
+    await _authorized(
+      '/api/auth/password/confirm',
+      body: {'challenge_id': challengeId, 'code': code, 'new_password': newPassword},
+      successCodes: const {204},
+      endsSession: true,
+    );
+  }
+
   Future<RegistrationPolicy?> registrationPolicy() async {
     final payload = await _request('/api/auth/policy');
     if (payload case {'registration_enabled': false}) return null;
@@ -88,6 +122,10 @@ final class DailyApi implements DayRepository {
 
   Future<RegistrationChallenge> _requestRegistrationChallenge(String path, Map<String, Object> body) async {
     final payload = await _request(path, body: body, successCodes: const {202}, sessionHeader: true);
+    return _readEmailChallenge(payload);
+  }
+
+  static RegistrationChallenge _readEmailChallenge(Map<String, dynamic> payload) {
     if (payload
         case {
           'challenge_id': final String id,
@@ -276,6 +314,8 @@ final class DailyApi implements DayRepository {
     Map<String, String>? query,
     Map<String, String>? body,
     Set<int> successCodes = const {200},
+    bool sessionHeader = false,
+    bool endsSession = false,
   }) async {
     var access = _access;
     final expectedOwner = access?.accountId;
@@ -285,8 +325,31 @@ final class DailyApi implements DayRepository {
     if (access == null || (expectedOwner != null && expectedOwner != access.accountId)) {
       throw const DailyApiError(status: 401);
     }
-    Future<Map<String, dynamic>> send(_Access session) =>
-        _request(path, query: query, body: body, successCodes: successCodes, accessToken: session.token);
+    Future<Map<String, dynamic>> send(_Access session) {
+      if (endsSession) {
+        return _changeSession(() async {
+          if (_access?.accountId != session.accountId) throw const DailyApiError(status: 401);
+          final result = await _request(
+            path,
+            body: body,
+            successCodes: successCodes,
+            accessToken: session.token,
+            auth: true,
+          );
+          _access = null;
+          return result;
+        });
+      }
+      return _request(
+        path,
+        query: query,
+        body: body,
+        successCodes: successCodes,
+        accessToken: session.token,
+        sessionHeader: sessionHeader,
+      );
+    }
+
     try {
       return await send(access);
     } on DailyApiError catch (error) {
@@ -431,6 +494,14 @@ final class RegistrationPolicy {
 
   final String version;
   final Uri url;
+}
+
+final class AccountDetails {
+  const AccountDetails(this.emailVerified, this.emailHint, this.passwordChangeEnabled);
+
+  final bool emailVerified;
+  final String? emailHint;
+  final bool passwordChangeEnabled;
 }
 
 final class RegistrationChallenge {

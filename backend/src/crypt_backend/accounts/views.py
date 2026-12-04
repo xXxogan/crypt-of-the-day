@@ -1,6 +1,6 @@
 import json
 import re
-from functools import wraps
+from functools import partial, wraps
 from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -11,17 +11,18 @@ from django.http import HttpResponse, JsonResponse, UnreadablePostError
 from django.utils import timezone
 
 from ..cors import local_cors
-from . import registration, sessions
+from . import password_change, registration, sessions
 from .codes import CodeError
 
 COOKIE_NAME = "crypt_refresh"
 COOKIE_PATH = "/api/auth"
 MAX_BODY_BYTES = 4_096
+PASSWORD_BODY_BYTES = 16_384
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
-def _auth_post(view):
-    @local_cors("POST", credentials=True)
+def _auth_post(view, *, authorized=False):
+    @local_cors("POST", credentials=True, authorized=authorized)
     @wraps(view)
     def wrapped(request):
         if request.headers.get("X-Crypt-Session") != "1":
@@ -37,10 +38,13 @@ def _auth_post(view):
     return wrapped
 
 
+_password_post = partial(_auth_post, authorized=True)
+
+
 @_auth_post
 def login(request):
     try:
-        body = _read_json(request, {"username", "password"})
+        body = _read_json(request, {"username", "password"}, limit=PASSWORD_BODY_BYTES)
         username, password = body["username"], body["password"]
         if not isinstance(username, str) or not isinstance(password, str):
             raise ValueError
@@ -87,10 +91,11 @@ def register_start(request):
             request,
             {"email", "password", "consent", "policy_version"},
             optional={"nickname"},
+            limit=PASSWORD_BODY_BYTES,
         )
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
-    return _registration_response(
+    return _code_response(
         registration.start,
         body["email"],
         body["password"],
@@ -108,7 +113,7 @@ def register_resend(request):
         challenge = _challenge_id(body["challenge_id"])
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
-    return _registration_response(
+    return _code_response(
         registration.resend, challenge, request.META.get("REMOTE_ADDR", "")
     )
 
@@ -118,12 +123,69 @@ def register_confirm(request):
     try:
         body = _read_json(request, {"challenge_id", "code"})
         challenge = _challenge_id(body["challenge_id"])
-        code = body["code"]
-        if not isinstance(code, str) or re.fullmatch(r"[0-9]{6}", code) is None:
-            raise ValueError
+        code = _confirmation_code(body["code"])
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
-    return _registration_response(registration.confirm, challenge, code)
+    return _code_response(registration.confirm, challenge, code)
+
+
+@local_cors("GET", authorized=True)
+def account(request):
+    user = sessions.authenticate_request(request)
+    response = (
+        JsonResponse(password_change.account(user))
+        if user is not None
+        else _error("authentication_required", 401)
+    )
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@_password_post
+def password_start(request):
+    try:
+        _read_json(request, set())
+    except ValueError, RecursionError, UnreadablePostError:
+        return _error("bad_payload", 400)
+    return _code_response(
+        password_change.start, request, request.META.get("REMOTE_ADDR", "")
+    )
+
+
+@_password_post
+def password_resend(request):
+    try:
+        body = _read_json(request, {"challenge_id"})
+        challenge = _challenge_id(body["challenge_id"])
+    except ValueError, RecursionError, UnreadablePostError:
+        return _error("bad_payload", 400)
+    return _code_response(
+        password_change.resend, request, challenge, request.META.get("REMOTE_ADDR", "")
+    )
+
+
+@_password_post
+def password_confirm(request):
+    try:
+        body = _read_json(
+            request, {"challenge_id", "code", "new_password"}, limit=PASSWORD_BODY_BYTES
+        )
+        challenge = _challenge_id(body["challenge_id"])
+        code = _confirmation_code(body["code"])
+    except ValueError, RecursionError, UnreadablePostError:
+        return _error("bad_payload", 400)
+    response = _code_response(
+        password_change.confirm, request, challenge, code, body["new_password"]
+    )
+    if response.status_code == 204:
+        _set_cookie(request, response, "", 0)
+    return response
+
+
+def _confirmation_code(raw):
+    if not isinstance(raw, str) or re.fullmatch(r"[0-9]{6}", raw) is None:
+        raise ValueError
+    return raw
 
 
 def _challenge_id(raw):
@@ -135,7 +197,7 @@ def _challenge_id(raw):
     return value
 
 
-def _registration_response(operation, *args, **kwargs):
+def _code_response(operation, *args, **kwargs):
     try:
         result = operation(*args, **kwargs)
     except CodeError as error:
@@ -144,6 +206,7 @@ def _registration_response(operation, *args, **kwargs):
         response = _error(result.code, result.status)
         if result.retry_after is not None:
             response["Retry-After"] = str(result.retry_after)
+            response["Access-Control-Expose-Headers"] = "Retry-After"
         return response
     if result is None:
         return HttpResponse(status=204)
@@ -186,11 +249,11 @@ def logout(request):
     return response
 
 
-def _read_json(request, keys, *, optional=frozenset()):
+def _read_json(request, keys, *, optional=frozenset(), limit=MAX_BODY_BYTES):
     if request.content_type != "application/json":
         raise ValueError
-    raw = request.read(MAX_BODY_BYTES + 1)
-    if len(raw) > MAX_BODY_BYTES:
+    raw = request.read(limit + 1)
+    if len(raw) > limit:
         raise ValueError
     body = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
     if not isinstance(body, dict) or not keys <= body.keys() <= keys | optional:

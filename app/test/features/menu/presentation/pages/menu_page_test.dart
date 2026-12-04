@@ -74,6 +74,7 @@ Future<LocalAttempts> _networkMenu(
   FutureOr<http.Response> Function(http.Request request) handle, {
   http.Response Function()? refresh,
   String Function()? currentDate,
+  bool verifiedEmail = false,
 }) async {
   await getIt.reset();
   configureDependencies(
@@ -84,6 +85,14 @@ Future<LocalAttempts> _networkMenu(
       }
       if (request.url.path == '/api/auth/refresh') {
         return refresh?.call() ?? _json({'access_token': 'token', 'account_id': _owner, 'expires_in': 900});
+      }
+      if (request.url.path == '/api/auth/account') {
+        expect(request.headers['authorization'], 'Bearer token');
+        return _json({
+          'email_verified': verifiedEmail,
+          'email_hint': verifiedEmail ? '***@example.test' : null,
+          'password_change_enabled': verifiedEmail,
+        });
       }
       if (request.url.path == '/api/graves') {
         expect(request.method, 'GET');
@@ -103,6 +112,66 @@ Future<LocalAttempts> _networkMenu(
 void main() {
   setUp(configureDependencies);
   tearDown(() => getIt.reset());
+
+  for (final lostResponse in [false, true]) {
+    testWidgets('keeps the saved run after password change with lost response=$lostResponse', (tester) async {
+      final requests = <http.Request>[];
+      final local = await _networkMenu((request) {
+        requests.add(request);
+        return switch (request.url.path) {
+          '/api/attempts' => _json({'attempt': _openAttempt(_today)}),
+          '/api/auth/password/start' => _json({
+            'challenge_id': 'change-id',
+            'expires_in': 900,
+            'resend_after': 60,
+            'delivery': 'accepted',
+          }, 202),
+          '/api/auth/password/confirm' =>
+            lostResponse ? throw http.ClientException('Confirmation response lost') : http.Response('', 204),
+          '/api/auth/logout' => http.Response('', 204),
+          '/api/auth/login' => _json({'access_token': 'token', 'account_id': _owner, 'expires_in': 900}),
+          _ => throw StateError('Unexpected URL ${request.url}'),
+        };
+      }, verifiedEmail: true);
+      final date = DateTime.parse('${_today}T00:00:00Z');
+      final remote = DailyAttempt('attempt-$_today', date, 0);
+      final saved = await local.open(_owner, remote, startKey: await local.intent(_owner, date));
+      final game = saved.restore().session..apply(const Wait());
+      await saved.save(game);
+
+      await _openMenu(tester, const Locale('en'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change password'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('***@example.test'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('password-change-send')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('password-change-code')), '004237');
+      await tester.enterText(find.byKey(const ValueKey('password-change-new')), 'new-password');
+      final confirm = find.byKey(const ValueKey('password-change-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+
+      final sent = requests.singleWhere((request) => request.url.path.endsWith('/password/confirm'));
+      expect(sent.headers['authorization'], 'Bearer token');
+      expect(jsonDecode(sent.body), {'challenge_id': 'change-id', 'code': '004237', 'new_password': 'new-password'});
+      if (lostResponse) {
+        expect(find.textContaining('If the change went through'), findsOneWidget);
+        final signOut = find.text('Sign out');
+        await tester.ensureVisible(signOut);
+        await tester.tap(signOut);
+        await tester.pumpAndSettle();
+      }
+      expect(getIt<DailyApi>().accountId, isNull);
+      await tester.enterText(find.byKey(const ValueKey('auth-username')), 'player@example.test');
+      await tester.enterText(find.byKey(const ValueKey('auth-password')), 'new-password');
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+      expect(find.text('Continue run'), findsOneWidget);
+      expect((await local.open(_owner, remote)).restore().session.stateHash(), game.stateHash());
+    });
+  }
 
   testWidgets('continues a saved past run and leaves the new day free', (tester) async {
     final lookedUpDates = <String?>[];
@@ -127,6 +196,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Start run'), findsOneWidget);
+    expect(find.text('Change password'), findsNothing);
     expect(find.text('Continue run for 11/23/2026'), findsNothing);
     await tester.tap(find.text('Continue run for 11/24/2026'));
     await tester.pump();

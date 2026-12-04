@@ -95,10 +95,24 @@ def reserve_send(email, source, purpose, now):
     )
 
 
-def send_confirmation(email, code):
+def validate_password(password):
+    if not isinstance(password, str) or not 8 <= len(password) <= 1024:
+        raise CodeError("invalid_password", 400)
+    try:
+        password.encode("utf-8")
+    except UnicodeError:
+        raise CodeError("invalid_password", 400) from None
+
+
+def send_confirmation(email, code, *, purpose="registration"):
+    subject = (
+        "Склеп дня — смена пароля / Change your password"
+        if purpose == "password_change"
+        else "Склеп дня — подтверждение почты / Confirm your email"
+    )
     try:
         sent = mail.send_mail(
-            "Склеп дня — подтверждение почты / Confirm your email",
+            subject,
             f"Код подтверждения / Confirmation code: {code}\n\nДействует 15 минут. / Expires in 15 minutes.",
             None,
             [email],

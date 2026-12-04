@@ -12,7 +12,13 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import codes
-from .models import EmailCodeSend, RegistrationChallenge, VerifiedEmail
+from .models import (
+    EmailCodeSend,
+    PasswordChangeChallenge,
+    RegistrationChallenge,
+    VerifiedEmail,
+)
+from .sessions import signing_is_configured
 
 PURPOSE = "registration"
 RETENTION = timedelta(days=1)
@@ -57,8 +63,14 @@ def enabled():
     return bool(
         settings.REGISTRATION_ENABLED
         and published_policy() is not None
-        and len(settings.OTP_SIGNING_KEY.encode()) >= 32
-        and len(settings.AUTH_SIGNING_KEY.encode()) >= 32
+        and signing_is_configured()
+        and mail_is_configured()
+    )
+
+
+def mail_is_configured():
+    return bool(
+        len(settings.OTP_SIGNING_KEY.encode()) >= 32
         and settings.EMAIL_HOST
         and 0 < settings.EMAIL_PORT <= 65535
         and canonical_email(settings.DEFAULT_FROM_EMAIL) is not None
@@ -104,12 +116,7 @@ def start(email, password, consent, version, source, *, nickname=""):
         nickname.encode("utf-8")
     except UnicodeError:
         raise codes.CodeError("invalid_nickname", 400) from None
-    if not isinstance(password, str) or not 8 <= len(password) <= 1024:
-        raise codes.CodeError("invalid_password", 400)
-    try:
-        password.encode("utf-8")
-    except UnicodeError:
-        raise codes.CodeError("invalid_password", 400) from None
+    codes.validate_password(password)
     with codes.mail_slot():
         password_hash = make_password(password)
         code = codes.new_code()
@@ -236,4 +243,5 @@ def password_user(login, password):
 
 def purge_expired(now):
     RegistrationChallenge.objects.filter(sent_at__lte=now - RETENTION).delete()
+    PasswordChangeChallenge.objects.filter(sent_at__lte=now - RETENTION).delete()
     EmailCodeSend.objects.filter(sent_at__lt=now - RETENTION).delete()

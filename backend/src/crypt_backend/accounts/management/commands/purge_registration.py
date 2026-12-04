@@ -6,9 +6,7 @@ from ...registration import purge_expired
 
 
 class Command(BaseCommand):
-    help = (
-        "Remove expired registration challenges and expired email rate-limit records."
-    )
+    help = "Remove expired email challenges and expired email rate-limit records."
 
     @transaction.atomic
     def handle(self, *args, **options):

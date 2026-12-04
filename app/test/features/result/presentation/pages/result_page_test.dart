@@ -105,6 +105,8 @@ void main() {
             return http.Response(jsonEncode({'date': '2026-11-23', 'seed': record.daySeed, 'rules': 3}), 200);
           case '/api/auth/refresh':
             return http.Response('{"access_token":"access","expires_in":900,"account_id":"owner"}', 200);
+          case '/api/auth/account':
+            return http.Response('{"email_verified":false,"email_hint":null,"password_change_enabled":false}', 200);
           case '/api/attempts':
             expect(request.headers['authorization'], 'Bearer access');
             if (request.method == 'GET') return http.Response('{"attempt":null}', 200);
@@ -210,6 +212,8 @@ void main() {
             );
           case ('POST', '/api/auth/refresh'):
             return http.Response('{"access_token":"access","expires_in":900,"account_id":"owner"}', 200);
+          case ('GET', '/api/auth/account'):
+            return http.Response('{"email_verified":false,"email_hint":null,"password_change_enabled":false}', 200);
           case ('POST', '/api/attempts'):
             return http.Response(jsonEncode({'attempt': attempt, 'can_initialize': true}), 201);
           case ('POST', '/api/runs'):
