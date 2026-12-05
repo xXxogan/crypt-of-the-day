@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from ..cors import local_cors
 from . import password_change, registration, sessions
+from .client_addresses import client_address
 from .codes import CodeError
 
 COOKIE_NAME = "crypt_refresh"
@@ -59,7 +60,7 @@ def login(request):
 
     if not sessions.signing_is_configured():
         return _error("temporarily_unavailable", 503)
-    if not sessions.reserve_login(request.META.get("REMOTE_ADDR", "")):
+    if not sessions.reserve_login(client_address(request)):
         response = _error("login_rate_limited", 429)
         response["Retry-After"] = str(int(sessions.LOGIN_WINDOW.total_seconds()))
         return response
@@ -101,7 +102,7 @@ def register_start(request):
         body["password"],
         body["consent"],
         body["policy_version"],
-        request.META.get("REMOTE_ADDR", ""),
+        client_address(request),
         nickname=body.get("nickname", ""),
     )
 
@@ -113,9 +114,7 @@ def register_resend(request):
         challenge = _challenge_id(body["challenge_id"])
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
-    return _code_response(
-        registration.resend, challenge, request.META.get("REMOTE_ADDR", "")
-    )
+    return _code_response(registration.resend, challenge, client_address(request))
 
 
 @_auth_post
@@ -147,9 +146,7 @@ def password_start(request):
         _read_json(request, set())
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
-    return _code_response(
-        password_change.start, request, request.META.get("REMOTE_ADDR", "")
-    )
+    return _code_response(password_change.start, request, client_address(request))
 
 
 @_password_post
@@ -160,7 +157,7 @@ def password_resend(request):
     except ValueError, RecursionError, UnreadablePostError:
         return _error("bad_payload", 400)
     return _code_response(
-        password_change.resend, request, challenge, request.META.get("REMOTE_ADDR", "")
+        password_change.resend, request, challenge, client_address(request)
     )
 
 

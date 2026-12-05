@@ -1,3 +1,4 @@
+from ipaddress import ip_network
 from os import environ
 from pathlib import Path
 
@@ -19,6 +20,11 @@ USE_TZ = True
 
 AUTH_SIGNING_KEY = environ.get("CRYPT_AUTH_SIGNING_KEY", "")
 AUTH_COOKIE_INSECURE = environ.get("CRYPT_AUTH_COOKIE_INSECURE") == "1"
+AUTH_TRUSTED_PROXY_NETWORKS = tuple(
+    ip_network(cidr.strip())
+    for cidr in environ.get("CRYPT_TRUSTED_PROXY_CIDRS", "").split(",")
+    if cidr.strip()
+)
 REGISTRATION_ENABLED = environ.get("CRYPT_REGISTRATION_ENABLED") == "1"
 PRIVACY_POLICY_VERSION = environ.get("CRYPT_POLICY_VERSION", "").strip()
 PRIVACY_POLICY_URL = environ.get("CRYPT_POLICY_URL", "").strip()

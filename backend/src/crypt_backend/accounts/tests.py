@@ -1,4 +1,5 @@
 from datetime import timedelta
+from ipaddress import ip_network
 from sqlite3 import SQLITE_BUSY
 from sqlite3 import OperationalError as SQLiteOperationalError
 from unittest.mock import patch
@@ -8,11 +9,18 @@ import jwt
 from django.contrib.auth import get_user_model
 from django.db import OperationalError
 from django.http import JsonResponse
-from django.test import Client, TestCase, override_settings
+from django.test import (
+    Client,
+    RequestFactory,
+    SimpleTestCase,
+    TestCase,
+    override_settings,
+)
 from django.urls import path
 from django.utils import timezone
 
 from . import sessions, views
+from .client_addresses import client_address
 
 
 def protected(request):
@@ -35,6 +43,23 @@ LOGIN = {"username": "test-player", "password": "temporary fixture passphrase"}
 SIGNING_KEY = "test-signing-key-for-django-tests-only"
 
 
+@override_settings(AUTH_TRUSTED_PROXY_NETWORKS=(ip_network("10.42.0.0/24"),))
+class ClientAddressTests(SimpleTestCase):
+    def test_uses_only_valid_addresses_from_trusted_ingress(self):
+        for peer, header, expected in (
+            ("203.0.113.2", "192.0.2.1", "203.0.113.2"),
+            ("10.42.0.9", "192.0.2.1, 2001:0db8::3", "2001:db8::3"),
+            ("10.42.0.9", "192.0.2.1, malformed", "10.42.0.9"),
+            ("10.42.0.9", "", "10.42.0.9"),
+            ("10.42.0.9", "::ffff:198.51.100.10", "198.51.100.10"),
+        ):
+            with self.subTest(peer=peer, header=header):
+                request = RequestFactory().get(
+                    "/", REMOTE_ADDR=peer, HTTP_X_FORWARDED_FOR=header
+                )
+                self.assertEqual(client_address(request), expected)
+
+
 @override_settings(
     ROOT_URLCONF=__name__,
     AUTH_SIGNING_KEY=SIGNING_KEY,
@@ -48,6 +73,23 @@ class AuthApiTests(TestCase):
         return self.client.post(
             "/api/auth/login", LOGIN, content_type="application/json", **AUTH_HEADER
         )
+
+    @override_settings(AUTH_TRUSTED_PROXY_NETWORKS=(ip_network("10.42.0.0/24"),))
+    def test_trusted_proxy_keeps_distinct_login_budgets(self):
+        def login(client_address):
+            return self.client.post(
+                "/api/auth/login",
+                LOGIN,
+                content_type="application/json",
+                REMOTE_ADDR="10.42.0.9",
+                HTTP_X_FORWARDED_FOR=client_address,
+                **AUTH_HEADER,
+            )
+
+        for _ in range(sessions.LOGIN_REQUEST_LIMIT):
+            self.assertEqual(login("198.51.100.10").status_code, 200)
+        self.assertEqual(login("192.0.2.1, 198.51.100.10").status_code, 429)
+        self.assertEqual(login("198.51.100.11").status_code, 200)
 
     def refresh(self, refresh_id=None, client=None):
         return (client or self.client).post(
