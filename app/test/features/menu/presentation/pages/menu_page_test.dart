@@ -113,6 +113,26 @@ void main() {
   setUp(configureDependencies);
   tearDown(() => getIt.reset());
 
+  testWidgets('opens the current UTC month from the signed-in menu', (tester) async {
+    final months = <String?>[];
+    await _networkMenu((request) {
+      if (request.url.path == '/api/attempts') return _json({'attempt': null});
+      expect(request.url.path, '/api/history');
+      expect(request.headers['authorization'], 'Bearer token');
+      months.add(request.url.queryParameters['month']);
+      return _json({'month': '2026-11', 'today': _today, 'account_since': _old, 'days': []});
+    });
+
+    await _openMenu(tester, const Locale('en'));
+    await tester.pumpAndSettle();
+    final calendar = find.byKey(const ValueKey('calendar-open'));
+    await tester.ensureVisible(calendar);
+    await tester.tap(calendar);
+    await tester.pumpAndSettle();
+    expect(find.text('November 2026'), findsOneWidget);
+    expect(months, ['2026-11']);
+  });
+
   for (final lostResponse in [false, true]) {
     testWidgets('keeps the saved run after password change with lost response=$lostResponse', (tester) async {
       final requests = <http.Request>[];

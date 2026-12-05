@@ -10,6 +10,7 @@ import '../../../../core/network/local_attempts.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../account/presentation/password_change_page.dart';
 import '../../../account/presentation/registration_page.dart';
+import '../../../calendar/presentation/calendar_page.dart';
 import '../../../result/presentation/pages/replay_archive_page.dart';
 import '../../../result/presentation/pages/replay_page.dart';
 import '../../../result/presentation/widgets/grave_publication.dart';
@@ -314,6 +315,17 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
                         Navigator.of(context)
                             .push<void>(MaterialPageRoute(builder: (_) => ReplayArchivePage(api: widget.api))),
               child: Text(l10n.replayArchive),
+            ),
+            TextButton(
+              key: const ValueKey('calendar-open'),
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => CalendarPage(api: widget.api, today: widget.day.date),
+                      ),
+                    ),
+              child: Text(l10n.calendarTitle),
             ),
             if (ownsMenuData)
               FutureBuilder<AccountDetails?>(

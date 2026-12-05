@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypt_engine/crypt_engine.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../features/menu/data/models/day_seed.dart';
@@ -19,13 +20,25 @@ final class DailyApi implements DayRepository {
   final String _baseUrl;
   final http.Client _client;
   final SessionTransport _session;
-  _Access? _access;
+  final _account = ValueNotifier<String?>(null);
+  _Access? _sessionAccess;
   Future<_Access?>? _refreshing;
+  bool _closed = false;
+
+  _Access? get _access => _sessionAccess;
+  set _access(_Access? access) {
+    _sessionAccess = access;
+    if (!_closed) _account.value = access?.accountId;
+  }
 
   String get serverKey => _baseUrl.replaceFirst(RegExp(r'/+$'), '');
   String? get accountId => _access?.accountId;
+  ValueListenable<String?> get account => _account;
 
   void close() {
+    if (_closed) return;
+    _closed = true;
+    _account.dispose();
     if (!identical(_session.client, _client)) _session.client.close();
     _client.close();
   }
@@ -200,6 +213,55 @@ final class DailyApi implements DayRepository {
     if (payload case {'date': final String responseDay, 'runs': final List<Object?> runs} when responseDay == day) {
       return [for (final run in runs.take(10)) _verifiedRun(run, day)];
     }
+    throw const DailyApiError();
+  }
+
+  Future<MonthHistory> monthHistory(DateTime month) async {
+    final first = DateTime.utc(month.year, month.month);
+    final key = _dateKey(first).substring(0, 7);
+    final payload = await _authorized('/api/history', query: {'month': key});
+    if (payload
+        case {
+          'month': final String returnedMonth,
+          'today': final String rawToday,
+          'account_since': final String rawSince,
+          'days': final List<Object?> days,
+        }
+        when returnedMonth == key) {
+      final today = _historyDate(rawToday);
+      final since = _historyDate(rawSince);
+      final last = DateTime.utc(first.year, first.month + 1);
+      if (first.isAfter(today) || !last.isAfter(since) || today.isBefore(since) || days.length > 31) {
+        throw const DailyApiError();
+      }
+      final attempts = <DateTime, VerifiedRun?>{};
+      for (final entry in days) {
+        if (entry case {'date': final String rawDate, 'status': final String status, 'result': final Object? result}) {
+          final date = _historyDate(rawDate);
+          if (date.isBefore(first) ||
+              !date.isBefore(last) ||
+              date.isBefore(since) ||
+              date.isAfter(today) ||
+              attempts.containsKey(date)) {
+            throw const DailyApiError();
+          }
+          attempts[date] = switch ((status, result)) {
+            ('open', null) => null,
+            ('verified', final Object run) => _verifiedRun(run, rawDate),
+            _ => throw const DailyApiError(),
+          };
+        } else {
+          throw const DailyApiError();
+        }
+      }
+      return MonthHistory(first, today, since, Map.unmodifiable(attempts));
+    }
+    throw const DailyApiError();
+  }
+
+  static DateTime _historyDate(String raw) {
+    final date = DateTime.tryParse('${raw}T00:00:00Z');
+    if (raw.length == 10 && date != null && raw == _dateKey(date)) return date;
     throw const DailyApiError();
   }
 
@@ -502,6 +564,16 @@ final class AccountDetails {
   final bool emailVerified;
   final String? emailHint;
   final bool passwordChangeEnabled;
+}
+
+final class MonthHistory {
+  const MonthHistory(this.month, this.today, this.accountSince, this.attempts);
+
+  final DateTime month;
+  final DateTime today;
+  final DateTime accountSince;
+  // A dated entry with a null result represents an open attempt.
+  final Map<DateTime, VerifiedRun?> attempts;
 }
 
 final class RegistrationChallenge {
