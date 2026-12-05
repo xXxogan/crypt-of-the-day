@@ -27,6 +27,8 @@
   "authLogin": "Войти",
   "authLogout": "Выйти",
   "menuLanguage": "Язык",
+  "registrationConsentDocument": "Согласие на обработку персональных данных",
+  "cookiePolicy": "Политика использования cookie",
   "calendarTitle": "Календарь забегов",
   "calendarPrevious": "Предыдущий месяц",
   "calendarNext": "Следующий месяц",

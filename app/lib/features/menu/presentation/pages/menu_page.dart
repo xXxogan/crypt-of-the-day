@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../app/di/injection.dart';
 import '../../../../app/router/app_router.dart';
@@ -85,12 +86,38 @@ class _MenuPageState extends State<MenuPage> {
                         ),
                       ),
                     ],
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      children: [
+                        TextButton(onPressed: () => _openLegal('privacy.html'), child: Text(l10n.registrationPolicy)),
+                        if (kIsWeb)
+                          TextButton(onPressed: () => _openLegal('cookies.html'), child: Text(l10n.cookiePolicy)),
+                      ],
+                    ),
                   ],
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _openLegal(String document) async {
+    final base = kIsWeb ? Uri.base : Uri.https('crypt-of-the-day.duckdns.org');
+    final uri = base.resolve('/legal/$document');
+    try {
+      if (await launchUrl(uri)) return;
+    } on Exception {
+      // Offer the address when the platform cannot open it.
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: SelectableText(uri.toString()),
+        actions: [TextButton(onPressed: Navigator.of(context).pop, child: Text(context.l10n.graveClose))],
       ),
     );
   }

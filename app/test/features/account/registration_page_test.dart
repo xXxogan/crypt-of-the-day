@@ -132,6 +132,8 @@ void main() {
 
     await _tap(tester, 'policy');
     expect(opened, _policy.url);
+    await _tap(tester, 'consent-document');
+    expect(opened, _policy.url.resolve('/legal/consent.html'));
     await _tap(tester, 'send');
     expect(requests, isEmpty);
     expect(find.text('Accept the personal data policy to register.'), findsOneWidget);

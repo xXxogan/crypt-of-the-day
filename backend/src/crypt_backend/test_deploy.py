@@ -1,5 +1,6 @@
 import os
 import runpy
+from pathlib import Path
 from unittest.mock import patch
 
 from django.core.exceptions import ImproperlyConfigured
@@ -20,6 +21,20 @@ class ProductionSettingsTests(SimpleTestCase):
     def settings(self, **overrides):
         with patch.dict(os.environ, self.env | overrides, clear=True):
             return runpy.run_module("crypt_backend.settings_deploy")
+
+    def test_smtp_supports_implicit_tls_on_the_mail_ru_port(self):
+        settings_file = str(Path(__file__).with_name("settings.py"))
+        with patch.dict(os.environ, {"CRYPT_SMTP_SSL": "1"}, clear=True):
+            ssl = runpy.run_path(settings_file)
+        with patch.dict(os.environ, {}, clear=True):
+            starttls = runpy.run_path(settings_file)
+        self.assertTrue(ssl["EMAIL_USE_SSL"])
+        self.assertFalse(ssl["EMAIL_USE_TLS"])
+        self.assertEqual(ssl["EMAIL_PORT"], 465)
+
+        self.assertFalse(starttls["EMAIL_USE_SSL"])
+        self.assertTrue(starttls["EMAIL_USE_TLS"])
+        self.assertEqual(starttls["EMAIL_PORT"], 587)
 
     def test_public_settings_limit_host_and_keep_session_cookie_secure(self):
         deployed = self.settings()

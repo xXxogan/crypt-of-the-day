@@ -118,10 +118,10 @@ class _RegistrationPageState extends State<RegistrationPage> {
     if (mounted) Navigator.of(context).pop(_email.text.trim());
   });
 
-  Future<void> _openPolicy() async {
+  Future<void> _openDocument(Uri uri, String title) async {
     bool opened;
     try {
-      opened = await (widget.openPolicy ?? launchUrl)(_policy.url);
+      opened = await (widget.openPolicy ?? launchUrl)(uri);
     } on PlatformException {
       opened = false;
     }
@@ -129,8 +129,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(context.l10n.registrationPolicy),
-          content: SelectableText(_policy.url.toString()),
+          title: Text(title),
+          content: SelectableText(uri.toString()),
           actions: [TextButton(onPressed: Navigator.of(context).pop, child: Text(context.l10n.graveClose))],
         ),
       );
@@ -224,8 +224,14 @@ class _RegistrationPageState extends State<RegistrationPage> {
                   ),
                   TextButton(
                     key: const ValueKey('registration-policy'),
-                    onPressed: _openPolicy,
+                    onPressed: () => _openDocument(_policy.url, l10n.registrationPolicy),
                     child: Text(l10n.registrationPolicy),
+                  ),
+                  TextButton(
+                    key: const ValueKey('registration-consent-document'),
+                    onPressed: () =>
+                        _openDocument(_policy.url.resolve('/legal/consent.html'), l10n.registrationConsentDocument),
+                    child: Text(l10n.registrationConsentDocument),
                   ),
                   FilledButton(
                     key: const ValueKey('registration-send'),

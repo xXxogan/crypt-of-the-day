@@ -25,6 +25,21 @@ spec:
       port: 8000
       targetPort: http
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crypt-of-the-day-registration-settings
+  namespace: crypt-of-the-day
+data:
+  CRYPT_REGISTRATION_ENABLED: "0"
+  CRYPT_POLICY_VERSION: "2026-12-05.1"
+  CRYPT_POLICY_URL: https://crypt-of-the-day.duckdns.org/legal/privacy.html
+  CRYPT_SMTP_HOST: smtp.mail.ru
+  CRYPT_SMTP_PORT: "465"
+  CRYPT_SMTP_SSL: "1"
+  CRYPT_SMTP_FROM: crypt-of-the-day@mail.ru
+  CRYPT_SMTP_USERNAME: crypt-of-the-day@mail.ru
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -61,6 +76,8 @@ spec:
               drop:
                 - ALL
           envFrom:
+            - configMapRef:
+                name: crypt-of-the-day-registration-settings
             - secretRef:
                 name: crypt-of-the-day-registration
                 optional: true

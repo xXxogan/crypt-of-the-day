@@ -12,6 +12,8 @@
   "authLogin": "Sign in",
   "authLogout": "Sign out",
   "menuLanguage": "Language",
+  "registrationConsentDocument": "Consent to personal data processing",
+  "cookiePolicy": "Cookie policy",
   "calendarTitle": "Run calendar",
   "calendarPrevious": "Previous month",
   "calendarNext": "Next month",

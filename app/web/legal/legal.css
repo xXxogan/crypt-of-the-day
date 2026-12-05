@@ -1,0 +1,12 @@
+:root {
+  color-scheme: dark;
+  color: #f0dfc5;
+  background: #171211;
+  font: 16px/1.6 system-ui, sans-serif;
+}
+body { margin: 0; }
+main { width: min(44rem, calc(100% - 2.5rem)); margin: 2rem auto 4rem; }
+h1, h2 { line-height: 1.25; }
+h2 { margin-top: 2rem; }
+a { color: #e7b276; }
+a:focus-visible, button:focus-visible { outline: 2px solid #e7b276; outline-offset: 3px; }

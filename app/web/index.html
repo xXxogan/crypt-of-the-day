@@ -31,8 +31,18 @@
 
   <title>crypt_of_the_day</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="legal/cookie-notice.css">
 </head>
 <body>
+  <aside class="cookie-notice" id="cookie-notice" aria-labelledby="cookie-notice-title" hidden>
+    <strong id="cookie-notice-title"></strong>
+    <p id="cookie-notice-message"></p>
+    <div class="cookie-notice-actions">
+      <a id="cookie-notice-details" href="legal/cookies.html" target="_blank" rel="noopener"></a>
+      <button id="cookie-notice-close" type="button"></button>
+    </div>
+  </aside>
+  <script src="legal/cookie-notice.js" defer></script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

@@ -38,5 +38,10 @@ if ! curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 \
 fi
 
 grep -Fq 'flutter_bootstrap.js' "$temp_dir/index.html"
+grep -Fq 'legal/cookie-notice.js' "$temp_dir/index.html"
+for page in privacy cookies consent; do
+  curl -fsS "http://$web/legal/$page.html" > "$temp_dir/$page.html"
+  grep -Fq 'crypt-of-the-day@mail.ru' "$temp_dir/$page.html"
+done
 test "$(curl -sS -o /dev/null -w '%{http_code}' "http://$web/assets/smoke-missing.js")" = 404
 dart "$script_dir/smoke-fixture.dart" | python3 "$script_dir/smoke-api.py" "$host" "$api" "$api_container"
