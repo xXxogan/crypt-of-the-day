@@ -65,6 +65,12 @@ sh deploy/k8s/render.sh release-1 > /tmp/crypt-of-the-day-release-1.yaml
 
 Сборка создаёт образы `crypt-of-the-day-api:release-1` и `crypt-of-the-day-web:release-1`. Рендеринг манифестов не обращается к кластеру. Манифесты используют namespace `crypt-of-the-day`, отдельный том SQLite и Secret `crypt-of-the-day-api` с ключами `CRYPT_DJANGO_SECRET_KEY` и `CRYPT_AUTH_SIGNING_KEY`.
 
+Для публичной регистрации создайте Secret `crypt-of-the-day-registration` в namespace игры. Укажите `CRYPT_REGISTRATION_ENABLED=1`, HTTPS-ссылку `CRYPT_POLICY_URL`, версию `CRYPT_POLICY_VERSION` и отдельный случайный `CRYPT_OTP_SIGNING_KEY` длиной от 32 байт. Для SMTP задайте `CRYPT_SMTP_HOST`, `CRYPT_SMTP_FROM`, `CRYPT_SMTP_USERNAME` и `CRYPT_SMTP_PASSWORD`. Значения по умолчанию для `CRYPT_SMTP_PORT` и `CRYPT_SMTP_TLS` — `587` и `1` для STARTTLS. Передавайте значения через защищённый канал.
+
+При обновлении действующего кластера добавьте ссылку на этот Secret из `deploy/k8s/api.yaml` в шаблон игрового API. Таймер автовыкладки меняет теги образов. После изменения Secret перезапустите игровой API и проверьте состояние регистрации в `GET /api/auth/policy` и доставку тестового письма.
+
+Перед включением регистрации установите `deploy/vps/crypt-of-the-day-purge-registration.{service,timer}` в `/etc/systemd/system/` на VPS. После `systemctl daemon-reload` запустите службу один раз, затем включите таймер через `systemctl enable --now crypt-of-the-day-purge-registration.timer`. Служба удаляет просроченные заявки из SQLite игрового API при первом запуске и затем каждый час.
+
 GitHub Actions запускает тесты и собирает образы. Проверка образов открывает Web, входит через API, отправляет эталонный забег и сверяет подтверждённый результат с повтором. После успешной проверки пуша в `main` workflow публикует архив образов в релизе `deploy-<SHA>`. Таймер на VPS проверяет релиз текущего коммита, сверяет контрольную сумму и обновляет два игровых Deployment. При неуспешной проверке готовности или публичного HTTP таймер возвращает предыдущие образы. Процедура меняет образы, поэтому миграции SQLite должны быть совместимы с предыдущей версией приложения для отката.
 
 ## Тесты

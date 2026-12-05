@@ -1,0 +1,11 @@
+[Unit]
+Description=Remove expired Crypt of the Day email challenges
+After=k3s.service
+Requisite=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/k3s kubectl --namespace=crypt-of-the-day --request-timeout=30s exec deployment/crypt-of-the-day-api -c api -- python manage.py purge_registration
+TimeoutStartSec=45s
+PrivateTmp=true
+NoNewPrivileges=true

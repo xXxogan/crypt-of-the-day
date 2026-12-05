@@ -30,10 +30,15 @@ _LEGACY_LOGINS = Q(verifiedemail__isnull=True) | Q(
 def canonical_email(raw):
     if not isinstance(raw, str):
         return None
-    email = raw.strip().casefold()
-    if len(email) > 254:
+    email = raw.strip()
+    local, separator, domain = email.rpartition("@")
+    if not separator or len(email) > 254:
         return None
     try:
+        ascii_domain = domain.encode("idna").decode("ascii").lower()
+        email = f"{local.casefold()}@{ascii_domain}"
+        if len(email) > 254:
+            return None
         email.encode("utf-8")
         validate_email(email)
     except UnicodeError, ValidationError:

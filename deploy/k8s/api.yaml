@@ -60,6 +60,10 @@ spec:
             capabilities:
               drop:
                 - ALL
+          envFrom:
+            - secretRef:
+                name: crypt-of-the-day-registration
+                optional: true
           env:
             - name: CRYPT_PUBLIC_HOST
               value: crypt-of-the-day.duckdns.org

@@ -1,0 +1,10 @@
+[Unit]
+Description=Clean up Crypt of the Day email challenges hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=crypt-of-the-day-purge-registration.service
+
+[Install]
+WantedBy=timers.target

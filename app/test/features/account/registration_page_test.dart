@@ -59,6 +59,49 @@ Future<void> _tap(WidgetTester tester, String part) async {
 }
 
 void main() {
+  testWidgets('offers sign-in if the confirmation response was lost', (tester) async {
+    final api = DailyApi(
+      'https://game.test',
+      MockClient(
+        (request) async => switch (request.url.path) {
+          '/api/auth/register/start' => _challenge(),
+          '/api/auth/register/confirm' => throw http.ClientException('Confirmation response lost'),
+          _ => throw StateError('Unexpected URL ${request.url}'),
+        },
+      ),
+    );
+    addTearDown(api.close);
+    String? returnedEmail;
+    await _openForm(tester, api, onReturn: (email) => returnedEmail = email);
+    await _tap(tester, 'consent');
+    await _tap(tester, 'send');
+    await tester.enterText(_field('code'), '004237');
+    await _tap(tester, 'confirm');
+    await _tap(tester, 'sign-in');
+    expect(returnedEmail, 'Player@example.test');
+  });
+
+  testWidgets('allows a new registration after the old challenge can no longer be resent', (tester) async {
+    final api = DailyApi(
+      'https://game.test',
+      MockClient(
+        (request) async => switch (request.url.path) {
+          '/api/auth/register/start' => _challenge(),
+          '/api/auth/register/resend' => http.Response('{"error":"invalid_code"}', 400),
+          _ => throw StateError('Unexpected URL ${request.url}'),
+        },
+      ),
+    );
+    addTearDown(api.close);
+    await _openForm(tester, api);
+    await _tap(tester, 'consent');
+    await _tap(tester, 'send');
+    await tester.pump(const Duration(seconds: 61));
+    await _tap(tester, 'resend');
+    expect(_field('password'), findsOneWidget);
+    expect(_field('send'), findsOneWidget);
+  });
+
   testWidgets('requires consent, opens policy and confirms a leading-zero code before returning to login', (
     tester,
   ) async {

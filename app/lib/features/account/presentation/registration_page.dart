@@ -29,6 +29,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
   int _resendAfter = 0;
   bool _busy = false;
   bool _consent = false;
+  bool _offerSignIn = false;
   String? _error;
 
   @override
@@ -54,6 +55,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
       if (error.code == 'policy_changed') {
         _consent = false;
         _challenge = null;
+        _offerSignIn = false;
         _code.clear();
         try {
           final policy = await widget.api.registrationPolicy();
@@ -91,8 +93,15 @@ class _RegistrationPageState extends State<RegistrationPage> {
   }
 
   Future<void> _resend(RegistrationChallenge challenge) => _perform(() async {
-    final updated = await widget.api.resendRegistration(challenge.id);
-    if (mounted) _showChallenge(updated);
+    try {
+      final updated = await widget.api.resendRegistration(challenge.id);
+      if (mounted) _showChallenge(updated);
+    } on DailyApiError catch (error) {
+      if (!mounted || error.code != 'invalid_code' && error.code != 'challenge_expired') rethrow;
+      _challenge = null;
+      _code.clear();
+      _error = 'challenge_expired';
+    }
   });
 
   Future<void> _confirm(RegistrationChallenge challenge) => _perform(() async {
@@ -100,7 +109,12 @@ class _RegistrationPageState extends State<RegistrationPage> {
       _error = 'invalid_code';
       return;
     }
-    await widget.api.confirmRegistration(challenge.id, _code.text);
+    try {
+      await widget.api.confirmRegistration(challenge.id, _code.text);
+    } on DailyApiError catch (error) {
+      if (mounted && (error.status == null || error.code == 'invalid_code')) _offerSignIn = true;
+      rethrow;
+    }
     if (mounted) Navigator.of(context).pop(_email.text.trim());
   });
 
@@ -125,6 +139,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
   void _showChallenge(RegistrationChallenge challenge) {
     _challenge = challenge;
+    _offerSignIn = false;
     _code.clear();
     _setResendAfter(challenge.resendAfter);
     if (!challenge.delivered) _error = 'delivery_retry';
@@ -248,6 +263,14 @@ class _RegistrationPageState extends State<RegistrationPage> {
                     liveRegion: true,
                     child: Text(_busy ? l10n.menuLoading : error!, textAlign: TextAlign.center),
                   ),
+                if (_offerSignIn) ...[
+                  Text(l10n.registrationSignInHint, textAlign: TextAlign.center),
+                  TextButton(
+                    key: const ValueKey('registration-sign-in'),
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(_email.text.trim()),
+                    child: Text(l10n.authLogin),
+                  ),
+                ],
               ],
             ),
           ),

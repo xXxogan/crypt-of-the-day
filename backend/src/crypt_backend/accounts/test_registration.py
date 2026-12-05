@@ -62,6 +62,33 @@ def last_code():
 
 @override_settings(**REGISTRATION_SETTINGS)
 class RegistrationTests(TestCase):
+    def test_international_domain_is_canonical_for_registration_and_login(self):
+        long_label = "é" * 60
+        invalid = begin(self.client, email=f"player@{long_label}.test")
+        self.assertEqual(invalid.json(), {"error": "invalid_email"})
+        self.assertFalse(mail.outbox)
+
+        international = "player@bücher.test"
+        canonical = "player@xn--bcher-kva.test"
+        started = begin(self.client, email=international)
+        self.assertEqual(started.status_code, 202)
+        self.assertEqual(mail.outbox[-1].to, [canonical])
+        self.assertEqual(begin(self.client, email=canonical).status_code, 429)
+        self.assertEqual(
+            confirm(
+                self.client, started.json()["challenge_id"], last_code()
+            ).status_code,
+            204,
+        )
+        self.assertEqual(VerifiedEmail.objects.get().email, canonical)
+        for email in (international, canonical):
+            self.assertEqual(
+                post(
+                    self.client, "login", {"username": email, "password": PASSWORD}
+                ).status_code,
+                200,
+            )
+
     def test_requires_current_policy_and_explicit_consent(self):
         policy = self.client.get("/api/auth/policy")
         self.assertEqual(
