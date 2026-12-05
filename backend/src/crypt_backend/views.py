@@ -102,6 +102,54 @@ def attempts(request):
     )
 
 
+@local_cors("GET", authorized=True)
+@never_cache
+def history(request):
+    account = authenticate_request(request)
+    if account is None:
+        return _error("authentication_required", 401)
+
+    months = request.GET.getlist("month")
+    if set(request.GET) != {"month"} or len(months) != 1:
+        return _error("bad_month", 400)
+    month = months[0]
+    try:
+        start = _iso_date(f"{month}-01")
+    except ValueError:
+        return _error("bad_month", 400)
+
+    today = utc_today()
+    account_since = account.date_joined.astimezone(UTC).date()
+    current_month = today.replace(day=1)
+    if not account_since.replace(day=1) <= start <= current_month:
+        return _error("bad_month", 400)
+
+    attempts = _attempts_for(account).filter(day_id__gte=max(start, account_since))
+    if start == current_month:
+        attempts = attempts.filter(day_id__lte=today)
+    else:
+        following_month = date(start.year + start.month // 12, start.month % 12 + 1, 1)
+        attempts = attempts.filter(day_id__lt=following_month)
+    days = []
+    for attempt in attempts.defer("result__record").order_by("day_id"):
+        result = getattr(attempt, "result", None)
+        days.append(
+            {
+                "date": attempt.day_id.isoformat(),
+                "status": "verified" if result is not None else "open",
+                "result": _run_json(result) if result is not None else None,
+            }
+        )
+    return JsonResponse(
+        {
+            "month": month,
+            "today": today.isoformat(),
+            "account_since": account_since.isoformat(),
+            "days": days,
+        }
+    )
+
+
 @local_cors("POST", authorized=True)
 @never_cache
 def submit_run(request):

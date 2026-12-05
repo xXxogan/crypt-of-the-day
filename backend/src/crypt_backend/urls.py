@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/auth/register/confirm", account_views.register_confirm),
     path("api/day", views.daily_challenge),
     path("api/attempts", views.attempts),
+    path("api/history", views.history),
     path("api/runs", views.submit_run),
     path("api/runs/<int:run_id>/grave", views.run_grave),
     path("api/runs/<int:run_id>/replay", views.run_replay),
