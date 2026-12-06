@@ -41,7 +41,7 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
-  testWidgets('keeps the inscription on failure and publishes it for the confirmed run', (tester) async {
+  testWidgets('keeps the reaction on failure and publishes it for the confirmed run', (tester) async {
     final date = DateTime.utc(2026, 12, 1);
     final record = referenceRuns.singleWhere((run) => run.name == 'hunt_to_death').record;
     final posted = <Object?>[];
@@ -63,7 +63,11 @@ void main() {
           case ('POST', '/api/runs/5/grave'):
             posted.add(jsonDecode(request.body));
             if (posted.length == 1) return http.Response('{"error":"temporarily_unavailable"}', 503);
-            return http.Response('{"id":2,"date":"2026-12-01","floor":1,"x":71,"y":22,"message":"Remember me"}', 201);
+            return http.Response(
+              '{"id":2,"date":"2026-12-01","floor":1,"x":71,"y":22,"message":"🕯️"}',
+              201,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
           default:
             fail('Unexpected request: $request');
         }
@@ -86,14 +90,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Remember me');
-    await tester.tap(find.text('Publish grave'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, 'Remember me');
-    await tester.tap(find.text('Publish grave'));
-    await tester.pumpAndSettle();
-    expect(find.text('Remember me'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    expect(posted, List.filled(2, {'message': 'Remember me'}));
+    final choice = find.byKey(const ValueKey('grave-reaction-🕯️'));
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave reaction'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(choice).selected, isTrue);
+    await tester.tap(find.text('Leave reaction'));
+    await tester.pumpAndSettle();
+    expect(find.text('🕯️'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(posted, List.filled(2, {'message': '🕯️'}));
   });
 }

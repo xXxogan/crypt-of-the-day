@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../../features/menu/data/models/day_seed.dart';
 import '../../features/menu/data/repositories/day_error.dart';
 import '../../features/menu/data/repositories/day_repository.dart';
+import 'grave_reactions.dart';
 import 'session_transport.dart';
 
 final class DailyApi implements DayRepository {
@@ -56,6 +57,15 @@ final class DailyApi implements DayRepository {
   Future<void> logout() async {
     await _changeSession(() => _request('/api/auth/logout', auth: true, body: const {}, successCodes: const {204}));
     _access = null;
+  }
+
+  Future<void> deleteAccount(String password) async {
+    await _authorized(
+      '/api/auth/account/delete',
+      body: {'password': password},
+      successCodes: const {204},
+      endsSession: true,
+    );
   }
 
   Future<AccountDetails> accountDetails() async {
@@ -292,12 +302,14 @@ final class DailyApi implements DayRepository {
     final payload = await _authorized('/api/runs/$runId/grave');
     if (payload case {'can_publish': final bool canPublish, 'grave': final grave}) {
       if (grave == null) return (canPublish: canPublish, grave: null);
+      if (_isLegacyGrave(grave)) return (canPublish: false, grave: null);
       if (!canPublish) return (canPublish: false, grave: _readGrave(grave, _dateKey(date), floor));
     }
     throw const DailyApiError();
   }
 
   Future<DailyGrave> publishGrave(DateTime date, int floor, int runId, String message) async {
+    if (!graveReactions.contains(message)) throw const DailyApiError(code: 'invalid_message');
     final payload = await _authorized(
       '/api/runs/$runId/grave',
       body: {'message': message},
@@ -312,7 +324,10 @@ final class DailyApi implements DayRepository {
     if (payload
         case {'date': final String responseDay, 'floor': final int responseFloor, 'graves': final List<Object?> items}
         when responseDay == day && responseFloor == floor && items.length <= 100) {
-      return [for (final item in items) _readGrave(item, day, floor)];
+      return [
+        for (final item in items)
+          if (!_isLegacyGrave(item)) _readGrave(item, day, floor),
+      ];
     }
     throw const DailyApiError();
   }
@@ -490,6 +505,9 @@ final class DailyApi implements DayRepository {
 
   static String _dateKey(DateTime date) => date.toUtc().toIso8601String().split('T').first;
 
+  static bool _isLegacyGrave(Object? payload) =>
+      payload is Map && payload['message'] is String && !graveReactions.contains(payload['message']);
+
   static DailyGrave _readGrave(Object? payload, String day, int floor) {
     if (payload
         case {
@@ -507,8 +525,7 @@ final class DailyApi implements DayRepository {
             x < FloorMap.width &&
             y >= 0 &&
             y < FloorMap.height &&
-            message.isNotEmpty &&
-            message.runes.length <= 140) {
+            graveReactions.contains(message)) {
       return DailyGrave(
         id: id,
         date: DateTime.parse('${day}T00:00:00Z'),

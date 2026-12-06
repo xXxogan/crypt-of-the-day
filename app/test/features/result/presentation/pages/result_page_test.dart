@@ -262,7 +262,7 @@ void main() {
       expect(find.text(localValue), findsNothing);
     }
     expect(find.text('Verified score: 86'), findsOneWidget);
-    expect(find.text('Publish grave'), findsOneWidget);
+    expect(find.text('Leave reaction'), findsOneWidget);
     expect(find.text('Watch replay'), findsOneWidget);
     expect(find.text('Retry verification'), findsNothing);
   });

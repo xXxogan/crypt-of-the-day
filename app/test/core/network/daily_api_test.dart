@@ -112,7 +112,7 @@ void main() {
 
   test('reads and publishes a dated grave over authenticated routes', () async {
     final date = DateTime.utc(2026, 11, 23);
-    final grave = {'id': 42, 'date': '2026-11-23', 'floor': 2, 'x': 44, 'y': 32, 'message': 'Hello'};
+    final grave = {'id': 42, 'date': '2026-11-23', 'floor': 2, 'x': 44, 'y': 32, 'message': '🕯️'};
     final requests = <String>[];
     final api = DailyApi(
       _url,
@@ -128,28 +128,33 @@ void main() {
             jsonEncode({
               'date': '2026-11-23',
               'floor': 2,
-              'graves': [grave],
+              'graves': [
+                grave,
+                {...grave, 'id': 43, 'message': 'Legacy epitaph'},
+              ],
             }),
             200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
           );
         }
         expect(request.url.path, '/api/runs/8/grave');
         if (request.method == 'GET') return http.Response('{"can_publish":true,"grave":null}', 200);
-        expect(jsonDecode(request.body), {'message': 'Hello'});
-        return http.Response(jsonEncode(grave), 201);
+        expect(jsonDecode(request.body), {'message': '🕯️'});
+        return http.Response(jsonEncode(grave), 201, headers: {'content-type': 'application/json; charset=utf-8'});
       }),
     );
     addTearDown(api.close);
 
+    await expectLater(api.publishGrave(date, 2, 8, 'arbitrary text'), throwsA(isA<DailyApiError>()));
     final status = await api.graveStatus(date, 2, 8);
-    final posted = await api.publishGrave(date, 2, 8, 'Hello');
+    final posted = await api.publishGrave(date, 2, 8, '🕯️');
     final read = (await api.graves(date, 2)).single;
 
     expect(status.canPublish, isTrue);
     expect(status.grave, isNull);
     expect(posted.id, read.id);
     expect(read.pos, const Pos(44, 32));
-    expect(read.message, 'Hello');
+    expect(read.message, '🕯️');
     expect(requests, ['POST /api/auth/refresh', 'GET /api/runs/8/grave', 'POST /api/runs/8/grave', 'GET /api/graves']);
   });
 

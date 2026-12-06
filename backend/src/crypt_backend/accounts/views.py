@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
-from django.db import OperationalError
+from django.contrib.auth.hashers import verify_password
+from django.db import OperationalError, transaction
 from django.http import HttpResponse, JsonResponse, UnreadablePostError
 from django.utils import timezone
 
@@ -14,6 +15,7 @@ from ..cors import local_cors
 from . import password_change, registration, sessions
 from .client_addresses import client_address
 from .codes import CodeError
+from .models import RegistrationChallenge, VerifiedEmail
 
 COOKIE_NAME = "crypt_refresh"
 COOKIE_PATH = "/api/auth"
@@ -137,6 +139,43 @@ def account(request):
         else _error("authentication_required", 401)
     )
     response["Cache-Control"] = "no-store"
+    return response
+
+
+@_password_post
+@transaction.atomic
+def account_delete(request):
+    user = sessions.authenticate_request(request)
+    if user is None:
+        return _error("authentication_required", 401)
+
+    try:
+        password = _read_json(request, {"password"}, limit=PASSWORD_BODY_BYTES)[
+            "password"
+        ]
+        if not isinstance(password, str) or not 0 < len(password) <= 1_024:
+            raise ValueError
+        password.encode("utf-8")
+    except ValueError, RecursionError, UnreadablePostError:
+        return _error("bad_payload", 400)
+
+    if not sessions.reserve_login(client_address(request)):
+        response = _error("login_rate_limited", 429)
+        response["Retry-After"] = str(int(sessions.LOGIN_WINDOW.total_seconds()))
+        response["Access-Control-Expose-Headers"] = "Retry-After"
+        return response
+    valid, _ = verify_password(password, user.password)
+    if not valid:
+        return _error("invalid_password", 403)
+
+    email = (
+        VerifiedEmail.objects.filter(user=user).values_list("email", flat=True).first()
+    )
+    if email:
+        RegistrationChallenge.objects.filter(email=email).delete()
+    user.delete()
+    response = HttpResponse(status=204)
+    _set_cookie(request, response, "", 0)
     return response
 
 

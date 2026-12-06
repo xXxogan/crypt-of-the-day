@@ -167,7 +167,13 @@ class PersistenceTests(TestCase):
         self.assertIsNone(run.death_y)
         self.assertFalse(Grave.objects.exists())
 
-    def test_parallel_grave_publications_keep_one_message_and_identifier(self):
+    def test_parallel_grave_publications_keep_one_reaction_and_identifier(self):
+        self._assert_parallel_grave_publications()
+
+    def test_parallel_replacements_keep_the_legacy_grave_identifier(self):
+        self._assert_parallel_grave_publications(legacy_message="Путь к лестнице")
+
+    def _assert_parallel_grave_publications(self, legacy_message=None):
         headers = self._prepare_player()
         started = self._post(
             "/api/attempts",
@@ -185,9 +191,12 @@ class PersistenceTests(TestCase):
             )
         self.assertEqual(result.status_code, 201)
         run_id = result.json()["id"]
-        payloads = [
-            {"message": message} for message in ["Путь к лестнице", "До костра"] * 3
-        ]
+        legacy = (
+            Grave.objects.create(run_id=run_id, message=legacy_message)
+            if legacy_message is not None
+            else None
+        )
+        payloads = [{"message": message} for message in ["🛡️", "🔥"] * 3]
         responses = self._parallel_posts(f"/api/runs/{run_id}/grave", payloads, headers)
 
         self.assertCountEqual(
@@ -195,6 +204,8 @@ class PersistenceTests(TestCase):
             [201, 200, 200, 409, 409, 409],
         )
         grave = Grave.objects.get(run_id=run_id)
+        if legacy is not None:
+            self.assertEqual(grave.pk, legacy.pk)
         for payload, response in zip(payloads, responses, strict=True):
             if payload["message"] == grave.message:
                 self.assertEqual(response.json()["id"], grave.pk)

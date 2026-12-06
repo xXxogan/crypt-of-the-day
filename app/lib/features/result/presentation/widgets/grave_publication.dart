@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/daily_api.dart';
+import '../../../../core/network/grave_reactions.dart';
 import '../../../../l10n/l10n.dart';
 
 class GravePublication extends StatefulWidget {
@@ -31,14 +32,12 @@ class GravePublication extends StatefulWidget {
 }
 
 class _GravePublicationState extends State<GravePublication> {
-  static final _controls = RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]');
-  final _message = TextEditingController();
+  String? _selection;
   bool _eligible = false;
   bool _loading = true;
   bool _publishing = false;
   bool _loadFailed = false;
   bool _publishFailed = false;
-  bool _invalid = false;
   DailyGrave? _published;
 
   @override
@@ -63,17 +62,11 @@ class _GravePublicationState extends State<GravePublication> {
   }
 
   Future<void> _publish() async {
-    if (_publishing) return;
-    final message = _message.text;
-    final length = message.trim().runes.length;
-    if (length == 0 || length > 140 || _controls.hasMatch(message)) {
-      setState(() => _invalid = true);
-      return;
-    }
+    final message = _selection;
+    if (_publishing || message == null) return;
     setState(() {
       _publishing = true;
       _publishFailed = false;
-      _invalid = false;
     });
     try {
       final grave = await widget.api.publishGrave(widget.date, widget.floor, widget.runId, message);
@@ -83,20 +76,11 @@ class _GravePublicationState extends State<GravePublication> {
       if (error.code == 'grave_already_published') {
         await _loadStatus();
       } else {
-        setState(() {
-          _invalid = error.code == 'invalid_message';
-          _publishFailed = !_invalid;
-        });
+        setState(() => _publishFailed = true);
       }
     } finally {
       if (mounted) setState(() => _publishing = false);
     }
-  }
-
-  @override
-  void dispose() {
-    _message.dispose();
-    super.dispose();
   }
 
   @override
@@ -145,24 +129,32 @@ class _GravePublicationState extends State<GravePublication> {
       child: Column(
         crossAxisAlignment: .center,
         children: [
-          TextField(
-            controller: _message,
-            enabled: !_publishing,
-            textInputAction: .done,
-            onSubmitted: (_) => unawaited(_publish()),
-            onChanged: (_) {
-              if (_invalid) setState(() => _invalid = false);
-            },
-            decoration: InputDecoration(
-              labelText: l10n.graveMessage,
-              helperText: l10n.graveMessageLimit,
-              errorText: _invalid ? l10n.graveMessageInvalid : null,
-            ),
+          Text(l10n.graveMessage),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final emoji in graveReactions)
+                ChoiceChip(
+                  key: ValueKey('grave-reaction-$emoji'),
+                  label: Text(emoji, style: const TextStyle(fontSize: 24)),
+                  selected: _selection == emoji,
+                  showCheckmark: false,
+                  onSelected: _publishing
+                      ? null
+                      : (selected) => setState(() {
+                          _selection = selected ? emoji : null;
+                          _publishFailed = false;
+                        }),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           if (_publishFailed) Semantics(liveRegion: true, child: Text(l10n.gravePublishFailed, textAlign: .center)),
           OutlinedButton(
-            onPressed: _publishing ? null : _publish,
+            onPressed: _publishing || _selection == null ? null : _publish,
             child: Text(_publishing ? l10n.gravePublishing : l10n.gravePublish),
           ),
         ],

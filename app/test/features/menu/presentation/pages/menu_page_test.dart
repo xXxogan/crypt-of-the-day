@@ -113,6 +113,39 @@ void main() {
   setUp(configureDependencies);
   tearDown(() => getIt.reset());
 
+  testWidgets('deletes the signed-in account after password confirmation and clears local attempts', (tester) async {
+    var deletionRequests = 0;
+    final date = DateTime.parse('${_old}T00:00:00Z');
+    final local = await _networkMenu((request) {
+      if (request.url.path == '/api/attempts') return _json({'attempt': null});
+      expect(request.url.path, '/api/auth/account/delete');
+      expect(request.headers['authorization'], 'Bearer token');
+      expect(jsonDecode(request.body), {'password': 'current-password'});
+      return ++deletionRequests == 1 ? _json({'error': 'invalid_password'}, 403) : http.Response('', 204);
+    });
+    await local.intent(_owner, date);
+    await local.intent('another-account', date);
+    await _openMenu(tester, const Locale('en'));
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('account-delete-open'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(deletionRequests, 0);
+    await tester.enterText(find.byKey(const ValueKey('account-delete-password')), 'current-password');
+    final confirm = find.byKey(const ValueKey('account-delete-confirm'));
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('Check your password and try again.'), findsOneWidget);
+    expect(await local.intent(_owner, date, create: false), isNotNull);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(getIt<DailyApi>().accountId, isNull);
+    expect(find.byKey(const ValueKey('auth-username')), findsOneWidget);
+    expect(await local.intent(_owner, date, create: false), isNull);
+    expect(await local.intent('another-account', date, create: false), isNotNull);
+  });
+
   testWidgets('opens the current UTC month from the signed-in menu', (tester) async {
     final months = <String?>[];
     await _networkMenu((request) {
@@ -448,7 +481,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       tester.element(find.byType(GameView)).read<GameCubit>().act(record.actions.last);
       await tester.pumpAndSettle();
-      expect(find.text('Publish grave'), findsOneWidget);
+      expect(find.text('Leave reaction'), findsOneWidget);
 
       await tester.tap(find.text('Back to menu'));
       await tester.pumpAndSettle();
@@ -544,7 +577,7 @@ void main() {
     expect(find.text('Watch replay'), findsOneWidget);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Grave'));
     await tester.pumpAndSettle();
-    expect(find.text('Publish grave'), findsOneWidget);
+    expect(find.text('Leave reaction'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Watch replay'));
@@ -553,7 +586,7 @@ void main() {
     expect(find.text('Turn 0 of ${death.record.actions.length}'), findsOneWidget);
   });
 
-  testWidgets('reopens inscription for an already confirmed death from the menu', (tester) async {
+  testWidgets('reopens reaction for an already confirmed death from the menu', (tester) async {
     await _networkMenu((request) {
       expect(request.method, 'GET');
       if (request.url.path == '/api/attempts') {
@@ -582,7 +615,7 @@ void main() {
     await tester.tap(find.widgetWithText(OutlinedButton, 'Grave'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Publish grave'), findsOneWidget);
+    expect(find.text('Leave reaction'), findsOneWidget);
   });
 
   testWidgets('shows loading and starts the daily run after the seed is available', (tester) async {

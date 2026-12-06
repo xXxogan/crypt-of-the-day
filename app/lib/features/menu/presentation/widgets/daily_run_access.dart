@@ -8,6 +8,7 @@ import '../../../../app/router/app_router.dart';
 import '../../../../core/network/daily_api.dart';
 import '../../../../core/network/local_attempts.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../account/presentation/delete_account_dialog.dart';
 import '../../../account/presentation/password_change_page.dart';
 import '../../../account/presentation/registration_page.dart';
 import '../../../calendar/presentation/calendar_page.dart';
@@ -240,6 +241,29 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
     }
   }
 
+  Future<void> _deleteAccount(String owner) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => DeleteAccountDialog(api: widget.api),
+    );
+    if (!mounted) return;
+    if (deleted != true) {
+      if (widget.api.accountId == null) setState(_resetAccountMenu);
+      return;
+    }
+    setState(_resetAccountMenu);
+    String? message;
+    try {
+      await widget.local.clearAccount(owner);
+    } on AttemptStorageError {
+      if (mounted) message = context.l10n.deleteAccountLocalWarning;
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message ?? context.l10n.deleteAccountDone)));
+    }
+  }
+
   Future<void> _register(RegistrationPolicy policy) async {
     final email = await Navigator.of(context).push<String>(
       MaterialPageRoute(
@@ -343,6 +367,11 @@ class _DailyRunAccessState extends State<DailyRunAccess> with WidgetsBindingObse
                 },
               ),
             TextButton(onPressed: _busy ? null : _logout, child: Text(l10n.authLogout)),
+            TextButton(
+              key: const ValueKey('account-delete-open'),
+              onPressed: _busy ? null : () => _deleteAccount(account),
+              child: Text(l10n.deleteAccountTitle),
+            ),
           ] else if (!_busy && _sessionUnavailable)
             FilledButton(onPressed: () => _perform(_restore), child: Text(l10n.menuRetry))
           else if (!_busy || _name.text.isNotEmpty) ...[

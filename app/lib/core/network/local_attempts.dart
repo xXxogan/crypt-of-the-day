@@ -38,6 +38,18 @@ final class LocalAttempts {
     await _storage.replace(_key(owner, date), expected: jsonEncode({'start_key': startKey}), value: null);
   }
 
+  Future<void> clearAccount(String owner) async {
+    for (final key in await _storage.keys()) {
+      if (_decode(key) case [final int _, final String server, final String account, final String _]
+          when server == _server && account == owner) {
+        var value = await _storage.read(key);
+        while (value != null && !await _storage.replace(key, expected: value, value: null)) {
+          value = await _storage.read(key);
+        }
+      }
+    }
+  }
+
   Future<String?> intent(String owner, DateTime day, {bool create = true}) async {
     final key = _key(owner, day);
     final raw = await _storage.read(key);

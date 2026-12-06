@@ -4,7 +4,6 @@ from datetime import UTC, date, datetime
 from hashlib import sha256
 from secrets import randbits
 from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
-from unicodedata import category
 from uuid import UUID
 
 from django.db import DatabaseError, OperationalError
@@ -19,6 +18,7 @@ from .verifier import InvalidRecord, VerificationUnavailable, verify_run
 
 MAX_BODY_BYTES = 16_384
 MAX_RECORD_LENGTH = 10_011
+GRAVE_REACTIONS = ("🕯️", "⚔️", "💀", "🔥", "🛡️", "👀")
 RECORD_PREFIX = f"{Day.CURRENT_RULES}:"
 NETWORK_RECORD = re.compile(rf"{RECORD_PREFIX}([0-9a-fA-F]{{8}}):([0-9a]*)")
 
@@ -231,6 +231,8 @@ def run_grave(request, run_id):
     )
     if request.method == "GET":
         grave = getattr(run, "grave", None)
+        if grave is not None and grave.message not in GRAVE_REACTIONS:
+            grave = None
         return JsonResponse(
             {
                 "can_publish": eligible and grave is None,
@@ -247,23 +249,31 @@ def run_grave(request, run_id):
     message = body["message"]
     if not isinstance(message, str):
         return _error("bad_payload", 400)
-    if any(category(character) in {"Cc", "Cs", "Zl", "Zp"} for character in message):
-        return _error("invalid_message", 422)
-    message = message.strip()
-    if not 1 <= len(message) <= 140:
+    if message not in GRAVE_REACTIONS:
         return _error("invalid_message", 422)
 
     try:
-        grave, created = Grave.objects.get_or_create(
+        grave, published = Grave.objects.get_or_create(
             run=run, defaults={"message": message}
         )
+        if grave.message not in GRAVE_REACTIONS:
+            updated = (
+                Grave.objects.filter(pk=grave.pk)
+                .exclude(message__in=GRAVE_REACTIONS)
+                .update(message=message)
+            )
+            if updated:
+                grave.message = message
+                published = True
+            else:
+                grave.refresh_from_db(fields=["message"])
     except OperationalError as error:
         if _sqlite_is_busy(error):
             return _error("temporarily_unavailable", 503)
         raise
-    if not created and grave.message != message:
+    if grave.message != message:
         return _error("grave_already_published", 409)
-    return JsonResponse(_grave_json(grave), status=201 if created else 200)
+    return JsonResponse(_grave_json(grave), status=201 if published else 200)
 
 
 @local_cors("GET", authorized=True)
@@ -287,7 +297,9 @@ def floor_graves(request):
         return _error("unknown_day", 404)
 
     graves = (
-        Grave.objects.filter(run__day_id=run_date, run__depth=floor)
+        Grave.objects.filter(
+            run__day_id=run_date, run__depth=floor, message__in=GRAVE_REACTIONS
+        )
         .select_related("run")
         .order_by("-id")[:100]
     )

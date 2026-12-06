@@ -21,7 +21,8 @@ final class _NativeSessionTransport extends http.BaseClient implements SessionTr
   );
   static const _cookieName = 'crypt_refresh';
   static const _authPath = '/api/auth';
-  static const _routes = {'login', 'refresh', 'logout', 'password/confirm'};
+  static const _routes = {'login', 'refresh', 'logout', 'password/confirm', 'account/delete'};
+  static const _endSessionRoutes = {'logout', 'password/confirm', 'account/delete'};
   static final _tokenPattern = RegExp(r'^[A-Za-z0-9_-]{43}$');
 
   final Uri? _base;
@@ -82,7 +83,7 @@ final class _NativeSessionTransport extends http.BaseClient implements SessionTr
           await response.stream.drain<void>();
           rethrow;
         }
-      } else if ((operation == 'logout' || operation == 'password/confirm') && response.statusCode == 204 ||
+      } else if (_endSessionRoutes.contains(operation) && response.statusCode == 204 ||
           operation == 'refresh' && response.statusCode == 401) {
         state.clear();
       }

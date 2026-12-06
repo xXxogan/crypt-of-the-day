@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/auth/logout", account_views.logout),
     path("api/auth/policy", account_views.registration_policy),
     path("api/auth/account", account_views.account),
+    path("api/auth/account/delete", account_views.account_delete),
     path("api/auth/password/start", account_views.password_start),
     path("api/auth/password/resend", account_views.password_resend),
     path("api/auth/password/confirm", account_views.password_confirm),
